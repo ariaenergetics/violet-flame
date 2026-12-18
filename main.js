@@ -181,7 +181,13 @@ function renderCommunity(){
  const count=node('p',countdown(p),'countdown');count.id='detail-countdown';prog.append(count);
  const actions=node('div');
  Object.assign(actions.style,{display:'flex',justifyContent:'center',flexWrap:'wrap',gap:'6px',marginTop:'12px'});
- actions.append(button('미리 둘러보기',()=>{previewDay=day;previewProgram=p||null;lobby(true)}),button('정식 입장',()=>{if(!p)return msg('예정된 프로그램이 없습니다.');admit(p)}),button('전체 명상 보기',home,'secondary'));
+ const previewButton=button('미리 둘러보기',()=>startPreview(day));
+ const admitButton=button('정식 입장',()=>{const current=nextForDay(day);if(!current)return msg('예정된 프로그램이 없습니다.');admit(current)});
+ if(day==='mon'&&!hallSettings(p)){
+  previewButton.disabled=true;admitButton.disabled=true;
+  prog.append(node('p',loadingPrograms?'명상홀 설정을 불러오는 중입니다.':'월요일 특별명상홀 설정 후 입장할 수 있습니다.'));
+ }
+ actions.append(previewButton,admitButton,button('전체 명상 보기',home,'secondary'));
  prog.append(actions);root.append(prog);renderComments(root);
  // Public notices and advance application controls are intentionally omitted.
 }
@@ -208,6 +214,11 @@ function home(){
  document.body.classList.remove('preview-mode');
  clearTimeout(transition);if(mode==='hall'||mode==='lobby'||mode==='journey')cleanHall();mode='home';landing=true;preview=true;stage.classList.remove('enter','travel');photo.src=images[4];$('tag').textContent='바이올렛 불꽃';$('people').hidden=true;$('landing').hidden=false;stage.hidden=true;panel.hidden=true;renderCards();renderCommunity();
 }
+function startPreview(day){
+ const program=nextForDay(day);
+ if(day==='mon'&&!hallSettings(program))return msg(loadingPrograms?'명상홀 설정을 불러오는 중입니다. 잠시 기다려 주세요.':'월요일 특별명상홀 설정 후 입장할 수 있습니다.');
+ previewDay=day;previewProgram=program||null;msg();lobby(true);
+}
 function admit(p){
  if(memberChecking)return msg('회원 정보를 확인하고 있습니다. 잠시 후 다시 입장해 주세요.');
  if(!profile){openAuth('login');return}
@@ -230,7 +241,17 @@ function waiting(p){
  ['앞좌석','중간좌석','뒤쪽좌석'].forEach((t,i)=>panel.append(button(t,()=>enter(i))));panel.append(button('돌아가기',home,'secondary'));
 }
 async function enter(n){
- if(joining)return;joining=true;seat=n;const entryVersion=hallVersion;try{
+ if(joining||mode!=='lobby')return;joining=true;seat=n;const entryVersion=hallVersion;try{
+  const day=preview?previewDay:getDay(currentProgram);
+  if(day==='mon'){
+   const setting=hallSettings(preview?previewProgram:currentProgram);
+   if(!setting)throw Error('선택한 명상홀 설정을 확인하지 못했습니다. 명상 안내로 돌아가 다시 입장해 주세요.');
+   // Decode the configured art before the transition so the waiting corridor
+   // can never remain visible as the actual meditation hall.
+   const art=new Image();art.src=setting.hall.image;
+   try{await art.decode()}catch{throw Error('선택한 명상홀 이미지를 불러오지 못했습니다. 다시 시도해 주세요.')}
+   if(mode!=='lobby'||entryVersion!==hallVersion)return;
+  }
   if(!preview){
    // Free weekly sessions need no advance application. Register automatically
    // when a member chooses a seat in the allowed formal entry period.
@@ -310,7 +331,8 @@ function syncSeatControls(){
 }
 function updateHallSeatView(){
  const day=preview?previewDay:getDay(currentProgram);
- const src=day==='wed'?images[seat===0?1:2]:day==='fri'?'images/friday-card.jpg':displayedHallSettings?.hall.image||'images/monday-card.jpg';
+ const src=day==='wed'?images[seat===0?1:2]:day==='fri'?'images/friday-card.jpg':displayedHallSettings?.hall.image;
+ if(!src)throw Error('선택한 명상홀 이미지 설정이 없습니다.');
  if(photo.getAttribute('src')!==src)photo.src=src;
  $('tag').textContent=(preview?'미리 둘러보기':'정식 입장')+' · '+seatNames[seat];
  syncSeatControls();
@@ -333,9 +355,11 @@ async function switchSeat(n){
 }
 function hall(){
  if(mode==='hall')return;
- clearTimeout(transition);stage.classList.remove('enter');mode='hall';hallVersion++;seatSwitching=false;setStageCompact(false);
  const day=preview?previewDay:getDay(currentProgram),program=preview?previewProgram:currentProgram;
- displayedHallSettings=day==='mon'?hallSettings(program):null;
+ const setting=day==='mon'?hallSettings(program):null;
+ if(day==='mon'&&!setting){home();showDay('mon');msg('선택한 명상홀 설정을 확인하지 못했습니다. 다시 입장해 주세요.');return;}
+ clearTimeout(transition);stage.classList.remove('enter');mode='hall';hallVersion++;seatSwitching=false;setStageCompact(false);
+ displayedHallSettings=setting;
  updateHallSeatView();
  setSeatControlsVisible(true);
  const people=$('people');people.replaceChildren();people.hidden=preview||program?.attendance_visibility==='none';start=Date.now();effects=true;
@@ -366,7 +390,7 @@ function startLive(){
  liveRefresh=setInterval(showPeople,10000);
 }
 window.addEventListener('pagehide',()=>{if(currentProgram&&!preview&&client)client.rpc('vf_leave',{p_program:currentProgram.id})});
-(async()=>{home();renderMember();try{if(!window.supabase)throw Error('연결 라이브러리를 불러올 수 없습니다.');client=window.supabase.createClient(VF_URL,VF_PUBLISHABLE_KEY,{auth:{storageKey:'vf-member-session'}});user=check(await client.auth.getSession()).session?.user||null;try{await syncWebsiteAccount()}catch(e){console.warn('홈페이지 회원 연결을 확인하지 못했습니다.')}memberChecking=false;await loadProfile();await loadCommunity();if(mode==='home'&&landing)home();}catch(e){memberChecking=false;loadingPrograms=false;renderCards();msg('서버 설정을 확인해 주세요: '+e.message);renderMember()}})();
+(async()=>{home();renderMember();try{if(!window.supabase)throw Error('연결 라이브러리를 불러올 수 없습니다.');client=window.supabase.createClient(VF_URL,VF_PUBLISHABLE_KEY,{auth:{storageKey:'vf-member-session'}});user=check(await client.auth.getSession()).session?.user||null;try{await syncWebsiteAccount()}catch(e){console.warn('홈페이지 회원 연결을 확인하지 못했습니다.')}memberChecking=false;await loadProfile();await loadCommunity();if(mode==='home'&&landing)home();}catch(e){memberChecking=false;loadingPrograms=false;renderCards();if(mode==='home'&&!landing)renderCommunity();msg('서버 설정을 확인해 주세요: '+e.message);renderMember()}})();
 
 setInterval(updateCountdowns,1000);
 setInterval(()=>{if(client&&mode==='home'&&!$('auth-dialog').open&&!['TEXTAREA','INPUT'].includes(document.activeElement?.tagName))loadCommunity().catch(e=>console.warn(e.message))},90000);
