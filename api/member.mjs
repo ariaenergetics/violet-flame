@@ -24,20 +24,6 @@ async function signIn(email,password){
  if(error||!data?.user)return null;
  return {data,session:readSession(data)};
 }
-async function sessionWithMemberNickname(admin,logged){
- const user=logged.data.user;
- const {data:profile,error}=await admin.from('vf_profiles').select('nickname').eq('user_id',user.id).maybeSingle();
- if(error||!validateNickname(profile?.nickname))throw Error('member_profile_missing');
- if(user.app_metadata?.vf_nickname===profile.nickname)return logged.session;
- const updated=await admin.auth.admin.updateUserById(user.id,{
-  app_metadata:{...user.app_metadata,vf_nickname_member:true,vf_nickname:profile.nickname}
- });
- if(updated.error)throw Error('member_profile_claim');
- const auth=createClient(URL,PUBLIC,opts);
- const refreshed=await auth.auth.refreshSession({refresh_token:logged.session.refresh_token});
- if(refreshed.error||refreshed.data?.user?.id!==user.id||refreshed.data.user.app_metadata?.vf_nickname!==profile.nickname)throw Error('member_profile_session');
- return readSession(refreshed.data);
-}
 async function verifyMember(request){
  const token=(request.headers.get('authorization')||'').match(/^Bearer ([-\w]+\.[-\w]+\.[-\w]+)$/i)?.[1];
  if(!token||token.length>4096)return reply(401,{reason:'invalid-member'});
@@ -86,8 +72,7 @@ async function handleMember(request, fromMainSite){
    if(!record)return fail(401,'닉네임 또는 비밀번호가 올바르지 않습니다.');
    const logged=await signIn(record.internal_email,body.password);
    if(!logged||logged.data.user.id!==record.user_id)return fail(401,'닉네임 또는 비밀번호가 올바르지 않습니다.');
-   const session=fromMainSite?await sessionWithMemberNickname(admin,logged):logged.session;
-   return reply(200,{session:publicSession(session)});
+   return reply(200,{session:publicSession(logged.session)});
   }
   if(!validatePassword(body.password))return fail(400,'비밀번호는 8자 이상, 최대 72바이트로 입력하세요.');
   if(action==='register'){
