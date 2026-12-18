@@ -1,10 +1,12 @@
 'use strict';
 const $=id=>document.getElementById(id), photo=$('photo'), stage=$('stage'), panel=$('panel'), cv=$('fx'), ctx=cv.getContext('2d');
 cv.width=1400;cv.height=788;
-const images=Array.from({length:5},(_,i)=>'images/center-'+i+'.jpg');
+const images=['','images/center-1.jpg','images/center-2.jpg','images/center-3.jpg','images/center-4.jpg'];
 let mode='home',preview=true,seat=0,start=0,effects=true,transition=0,currentProgram=null;
-let client=null,user=null,profile=null,programs=[],notices=[],applications=[],comments=[],channel=null,heartbeat=0,liveRefresh=0,joining=false;
+let client=null,user=null,profile=null,programs=[],comments=[],channel=null,heartbeat=0,liveRefresh=0,joining=false;
 let displayedHallSettings=null,previewProgram=null;
+let seatControls=null,seatButtons=[],seatSwitching=false,hallVersion=0,presenceWrite=Promise.resolve();
+const seatNames=['앞좌석','중간좌석','뒤쪽좌석'];
 let selectedDay='mon',previewDay='wed',landing=true,staffAllowed=false,needsPassword=false,loadingPrograms=true,cardScheduleKey='';
 const scheduleTabs=[['mon','월요일 특별명상'],['wed','수요일 정화명상'],['fri','금요일 평화명상']];
 const cardInfo={fri:{day:'FRIDAY · 금요일',title:'지구 평화명상',img:'images/friday-card.jpg'},mon:{day:'MONDAY · 월요일',title:'특별 단체 세션',img:'images/monday-card.jpg'},wed:{day:'WEDNESDAY · 수요일',title:'바이올렛 불꽃 카르마 정화명상',img:'images/center-3.jpg'}};
@@ -31,14 +33,16 @@ function renderCards(){
   body.append(count,node('span',day==='mon'?'세션 안내  →':'명상홀 입장  →','card-action'));card.append(img,body);root.append(card);
  }
 }
+function setStageCompact(compact){stage.style.maxHeight=compact?'min(43vh, 420px)':'';stage.style.maxWidth=compact?'900px':'';stage.style.marginInline=compact?'auto':'';}
 function showDay(day){
- selectedDay=day;landing=false;mode='home';preview=true;msg();$('landing').hidden=true;stage.hidden=false;panel.hidden=false;photo.src=images[0];$('tag').textContent=labels[day];$('people').hidden=true;renderDetail();renderCommunity();
- const p=nextForDay(day);if(p&&profile&&registered(p.id)&&Date.now()>=Date.parse(p.doors_at)&&Date.now()<Date.parse(p.ends_at))admit(p);else window.scrollTo({top:0,behavior:'smooth'});
+ setStageCompact(true);
+ selectedDay=day;landing=false;mode='home';preview=true;msg();$('landing').hidden=true;stage.hidden=true;panel.hidden=false;$('tag').textContent=labels[day];$('people').hidden=true;renderDetail();renderCommunity();
+ window.scrollTo({top:0,behavior:'smooth'});
 }
 function renderDetail(){
- const p=nextForDay(selectedDay);const count=node('p',countdown(p),'countdown');count.id='detail-countdown';
- panel.replaceChildren(node('h1',labels[selectedDay]),node('p',p?.title||detailTitles[selectedDay]),node('p',p?fmt(p.starts_at)+' ~ 21:30 · 정식 입장 20:40부터':'매주 21:00–21:30 · 정식 입장 20:40부터'),count,
- button('미리 둘러보기',()=>{previewDay=selectedDay;previewProgram=nextForDay(selectedDay);lobby(true)}),button('정식 입장',()=>{const next=nextForDay(selectedDay);if(!next)return msg('예정된 프로그램이 없습니다.');admit(next)}),button('전체 명상 보기',home,'secondary'));
+ // Keep the common entrance artwork for the actual journey only.
+ stage.hidden=true;panel.hidden=true;
+ panel.replaceChildren();
 }
 
 const fmt=t=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t));
@@ -112,30 +116,32 @@ async function loadProfile(){
 }
 async function loadCommunity(){
  if(!client)return;
- const [p,n,a]=await Promise.all([client.from('vf_programs').select('*').eq('is_visible',true).gte('ends_at',new Date().toISOString()).order('starts_at').limit(60),client.from('vf_notices').select('*').order('created_at',{ascending:false}).limit(10),user?client.from('vf_applications').select('program_id,status').eq('user_id',user.id):Promise.resolve({data:[]})]);
- loadingPrograms=false;programs=(check(p)||[]).filter(x=>x.is_visible!==false&&['mon','wed','fri'].includes(getDay(x)));notices=check(n)||[];applications=check(a)||[];
+ const p=await client.from('vf_programs').select('*').eq('is_visible',true).gte('ends_at',new Date().toISOString()).order('starts_at').limit(60);
+ loadingPrograms=false;programs=(check(p)||[]).filter(x=>x.is_visible!==false&&['mon','wed','fri'].includes(getDay(x)));
  if(profile){try{comments=check(await client.from('vf_comments').select('id,author_id,author_nickname,body,created_at').order('created_at',{ascending:false}).limit(50))||[]}catch(e){comments=[];console.warn(e.message)}}else comments=[];
  if(landing&&mode==='home')renderCards();else if(mode==='home')renderDetail();renderCommunity();
 }
-function registered(id){return applications.some(a=>a.program_id===id&&a.status==='registered')}
 function renderCommunity(){
- const root=$('community');root.replaceChildren();if(mode!=='home'){root.hidden=true;return} root.hidden=false;
- const prog=node('div',undefined,'box'), notice=node('div',undefined,'box');
- prog.append(node('h2',labels[selectedDay]+' 일정 및 신청'));notice.append(node('h2','공지사항'));
- if(!filteredPrograms().length)prog.append(node('p','예정된 명상이 없습니다.'));
- for(const p of filteredPrograms().slice(0,6)){
- const item=node('div',undefined,'item'); item.append(node('h3',p.title),node('p',fmt(p.starts_at)+' · 한국 시간'),node('p',p.description));
- const applied=registered(p.id);
- item.append(button(applied?'신청 취소':'참석 신청',async()=>{
-  if(!profile){openAuth('login');return}
-  try{check(await client.rpc('vf_apply',{p_program:p.id,p_register:!applied}));await loadCommunity();msg(applied?'신청을 취소했습니다.':'참석 신청이 완료되었습니다.')}catch(e){msg(e.message)}
- },applied?'secondary':''));
- if(applied)item.append(button('정식 입장',()=>admit(p),'secondary'));
- prog.append(item);
- }
- if(!notices.length)notice.append(node('p','등록된 공지사항이 없습니다.'));
- for(const n of notices){const item=node('div',undefined,'item');item.append(node('h3',n.title),node('p',n.body),node('small',fmt(n.created_at)));notice.append(item)}
- if(!landing)root.append(prog);root.append(notice);renderComments(root);
+ const root=$('community');root.replaceChildren();
+ // Home only shows meditation choices. Each detail page is a single visual
+ // followed by the session information, entry controls and existing comments.
+ if(mode!=='home'||landing){root.hidden=true;return}root.hidden=false;
+ root.style.gridTemplateColumns='minmax(0,1fr)';root.style.maxWidth='960px';root.style.marginInline='auto';
+ const prog=node('div',undefined,'box');prog.style.textAlign='center';
+ const p=nextForDay(selectedDay),day=p?getDay(p):selectedDay;
+ const pic=node('img');pic.src=day==='mon'?(hallSettings(p)?.hall.image||cardInfo.mon.img):cardInfo[day].img;
+ pic.alt=day==='mon'?(hallSettings(p)?.hall.name||'월요일 특별명상')+' 명상홀':detailTitles[day];
+ pic.decoding='async';
+ Object.assign(pic.style,{width:'100%',height:'auto',maxWidth:'760px',maxHeight:'min(43vh, 400px)',objectFit:'contain',borderRadius:'12px',display:'block',margin:'0 auto 16px'});
+ prog.append(pic,node('h1',labels[day]),node('p',p?.title||detailTitles[day]));
+ prog.append(node('p',p?fmt(p.starts_at)+' ~ 21:30 · 정식 입장 20:40부터':'매주 21:00–21:30 · 정식 입장 20:40부터'));
+ if(p?.description)prog.append(node('p',p.description));
+ const count=node('p',countdown(p),'countdown');count.id='detail-countdown';prog.append(count);
+ const actions=node('div');
+ Object.assign(actions.style,{display:'flex',justifyContent:'center',flexWrap:'wrap',gap:'6px',marginTop:'12px'});
+ actions.append(button('미리 둘러보기',()=>{previewDay=day;previewProgram=p||null;lobby(true)}),button('정식 입장',()=>{if(!p)return msg('예정된 프로그램이 없습니다.');admit(p)}),button('전체 명상 보기',home,'secondary'));
+ prog.append(actions);root.append(prog);renderComments(root);
+ // Public notices and advance application controls are intentionally omitted.
 }
 function renderComments(root){
  const card=node('div',undefined,'box comments-box');card.append(node('h2','명상 나눔 댓글'));
@@ -148,43 +154,100 @@ function renderComments(root){
  root.append(card);
 }
 function cleanHall(){
+ hallVersion++;seatSwitching=false;if(seatControls)seatControls.style.display='none';
  if(heartbeat)clearInterval(heartbeat);if(liveRefresh)clearInterval(liveRefresh);heartbeat=liveRefresh=0;
  if(channel){client?.removeChannel(channel);channel=null}
- if(currentProgram&&!preview&&client)client.rpc('vf_leave',{p_program:currentProgram.id}).then(({error})=>{if(error)console.warn(error.message)});
+ if(currentProgram&&!preview&&client)queuePresence('vf_leave',{p_program:currentProgram.id}).catch(e=>console.warn(e.message));
  currentProgram=null;displayedHallSettings=null;previewProgram=null;
 }
 function home(){
- clearTimeout(transition);if(mode==='hall'||mode==='lobby'||mode==='journey')cleanHall();mode='home';landing=true;preview=true;stage.classList.remove('enter','travel');photo.src=images[0];$('tag').textContent='바이올렛 불꽃';$('people').hidden=true;$('landing').hidden=false;stage.hidden=true;panel.hidden=true;renderCards();renderCommunity();
+ clearTimeout(transition);if(mode==='hall'||mode==='lobby'||mode==='journey')cleanHall();mode='home';landing=true;preview=true;stage.classList.remove('enter','travel');photo.src=images[4];$('tag').textContent='바이올렛 불꽃';$('people').hidden=true;$('landing').hidden=false;stage.hidden=true;panel.hidden=true;renderCards();renderCommunity();
 }
 function admit(p){
  if(!profile){openAuth('login');return}
  if(getDay(p)==='mon'&&!hallSettings(p))return msg('월요일 특별명상홀 설정 중입니다. 설정 후 입장할 수 있습니다.');
- if(!registered(p.id)){msg('먼저 해당 명상에 참석 신청을 해주세요.');return}
  if(Date.now()<new Date(p.doors_at).getTime()||Date.now()>=new Date(p.ends_at).getTime())return msg('입장 시간: '+fmt(p.doors_at)+' ~ '+fmt(p.ends_at));
  selectedDay=getDay(p);currentProgram=p;msg();lobby(false);
 }
 function lobby(p){
- clearTimeout(transition);preview=p;mode='journey';landing=false;$('landing').hidden=true;stage.hidden=false;panel.hidden=false;$('community').hidden=true;photo.src=images[0];stage.classList.add('travel');$('tag').textContent='천사들의 환영';
- panel.replaceChildren(node('h1','신성한 빛의 길'),node('p','수호천사들의 안내를 따라 이동합니다.'),button('건너뛰기',()=>waiting(p)),button('돌아가기',home,'secondary'));
- transition=setTimeout(()=>{stage.classList.remove('travel');photo.src=images[4];$('tag').textContent='빛의 복도';requestAnimationFrame(()=>requestAnimationFrame(()=>stage.classList.add('travel')));transition=setTimeout(()=>waiting(p),800)},700);
+ // Skip the old entrance building artwork; go directly to the guardian
+ // angels' waiting corridor, then choose the seat.
+ clearTimeout(transition);setStageCompact(true);preview=p;landing=false;
+ $('landing').hidden=true;stage.hidden=false;panel.hidden=false;$('community').hidden=true;
+ stage.classList.remove('travel','enter');waiting(p);
 }
 function waiting(p){
+ setStageCompact(true);
  clearTimeout(transition);stage.classList.remove('travel');preview=p;mode='lobby';photo.src=images[4];$('tag').textContent='빛의 대기실';
  panel.replaceChildren(node('h1','수호천사의 환영'),node('p','황금빛 입구를 지나 명상홀로 들어갑니다.'));
  ['앞좌석','중간좌석','뒤쪽좌석'].forEach((t,i)=>panel.append(button(t,()=>enter(i))));panel.append(button('돌아가기',home,'secondary'));
 }
 async function enter(n){
- if(joining)return;joining=true;seat=n;try{
-  if(!preview){check(await client.rpc('vf_join',{p_program:currentProgram.id,p_seat:n}));}
+ if(joining)return;joining=true;seat=n;const entryVersion=hallVersion;try{
+  if(!preview){
+   // Free weekly sessions need no advance application. Register automatically
+   // when a member chooses a seat in the allowed formal entry period.
+   const id=currentProgram?.id;
+   if(!id)throw Error('명상 일정 정보를 확인할 수 없습니다.');
+   if(Date.now()<Date.parse(currentProgram.doors_at)||Date.now()>=Date.parse(currentProgram.ends_at))throw Error('정식 입장 시간이 아닙니다.');
+   await queuePresence('vf_apply',{p_program:id,p_register:true});
+   if(mode!=='lobby'||entryVersion!==hallVersion||currentProgram?.id!==id)return;
+   await queuePresence('vf_join',{p_program:id,p_seat:n});
+   if(mode!=='lobby'||entryVersion!==hallVersion||currentProgram?.id!==id)return;
+  }
   stage.classList.add('enter');panel.replaceChildren(node('p','신성한 빛의 공간으로 이동합니다.'),button('건너뛰기',hall));transition=setTimeout(hall,400);
- }catch(e){msg('입장할 수 없습니다: '+e.message)}finally{joining=false}
+ }catch(e){if(entryVersion===hallVersion)msg('입장할 수 없습니다: '+e.message)}finally{joining=false}
+}
+// Serialize attendance updates so a heartbeat cannot overwrite a newer seat.
+function queuePresence(action,args){
+ const op=presenceWrite.catch(()=>{}).then(async()=>check(await client.rpc(action,args)));
+ presenceWrite=op;return op;
+}
+function syncSeatControls(){
+ if(!seatControls){
+  seatControls=node('nav');seatControls.setAttribute('aria-label','명상홀 좌석 변경');
+  Object.assign(seatControls.style,{position:'absolute',top:'52px',left:'8px',display:'none',flexWrap:'wrap',gap:'4px',maxWidth:'min(270px, 49%)',zIndex:'3',padding:'4px',borderRadius:'9px',background:'rgba(22,11,39,.65)'});
+  seatButtons=seatNames.map((name,n)=>{
+   const b=button(name,()=>switchSeat(n),'secondary');
+   Object.assign(b.style,{margin:'0',padding:'6px 8px',fontSize:'11px',whiteSpace:'nowrap'});
+   seatControls.append(b);return b;
+  });stage.append(seatControls);
+ }
+ seatControls.style.display=mode==='hall'?'flex':'none';
+ seatButtons.forEach((b,n)=>{
+  b.setAttribute('aria-pressed',String(n===seat));b.disabled=seatSwitching;b.className=n===seat?'':'secondary';
+  b.style.borderColor=n===seat?'#f4d38d':'#6f547c';b.style.fontWeight=n===seat?'700':'400';
+ });
+}
+function updateHallSeatView(){
+ const day=preview?previewDay:getDay(currentProgram);
+ const src=day==='wed'?images[seat===0?1:2]:day==='fri'?'images/friday-card.jpg':displayedHallSettings?.hall.image||'images/monday-card.jpg';
+ if(photo.getAttribute('src')!==src)photo.src=src;
+ $('tag').textContent=(preview?'미리 둘러보기':'정식 입장')+' · '+seatNames[seat];
+ syncSeatControls();
+}
+async function switchSeat(n){
+ if(mode!=='hall'||seatSwitching||n===seat||!Number.isInteger(n)||n<0||n>2)return;
+ const version=hallVersion,programId=currentProgram?.id,wasPreview=preview;
+ seatSwitching=true;syncSeatControls();msg();
+ try{
+  if(!wasPreview){
+   if(!programId)throw Error('명상 일정 정보를 확인할 수 없습니다.');
+   await queuePresence('vf_join',{p_program:programId,p_seat:n});
+  }
+  // If the participant exited while waiting, do not alter the new screen.
+  if(mode!=='hall'||version!==hallVersion||preview!==wasPreview||(!wasPreview&&currentProgram?.id!==programId))return;
+  seat=n;updateHallSeatView();
+  if(!wasPreview)showPeople();
+ }catch(e){if(mode==='hall'&&version===hallVersion)msg('좌석을 변경하지 못했습니다: '+e.message);}
+ finally{if(version===hallVersion){seatSwitching=false;syncSeatControls();}}
 }
 function hall(){
- clearTimeout(transition);stage.classList.remove('enter');mode='hall';
+ if(mode==='hall')return;
+ clearTimeout(transition);stage.classList.remove('enter');mode='hall';hallVersion++;seatSwitching=false;setStageCompact(false);
  const day=preview?previewDay:getDay(currentProgram),program=preview?previewProgram:currentProgram;
  displayedHallSettings=day==='mon'?hallSettings(program):null;
- photo.src=day==='wed'?images[seat===0?1:2]:day==='fri'?'images/friday-card.jpg':displayedHallSettings?.hall.image||'images/monday-card.jpg';
- $('tag').textContent=(preview?'미리 둘러보기':'정식 입장')+' · '+['앞좌석','중간좌석','뒤쪽좌석'][seat];
+ updateHallSeatView();
  const people=$('people');people.replaceChildren();people.hidden=preview||program?.attendance_visibility==='none';start=Date.now();effects=true;
  const desc=day==='wed'?'세인트 저메인 · 자드키엘 대천사':day==='fri'?'지구의 평화를 위한 명상':displayedHallSettings?.hall.name||'특별명상홀 준비 중';
  const line=node('p',desc+' '),clock=node('span');clock.id='clock';line.append(clock);
@@ -208,7 +271,7 @@ function startLive(){
  if(channel)client.removeChannel(channel);
  channel=client.channel('vf-hall-'+currentProgram.id).on('postgres_changes',{event:'*',schema:'public',table:'vf_attendance',filter:'program_id=eq.'+currentProgram.id},showPeople).subscribe();
  showPeople();
- heartbeat=setInterval(async()=>{if(!currentProgram||preview)return;try{check(await client.rpc('vf_join',{p_program:currentProgram.id,p_seat:seat}));}catch(e){home();msg('정식 명상 입장이 종료되었거나 연결이 끊겼습니다. '+e.message)}},30000);
+ heartbeat=setInterval(async()=>{if(!currentProgram||preview||mode!=='hall'||seatSwitching)return;const version=hallVersion;try{await queuePresence('vf_join',{p_program:currentProgram.id,p_seat:seat});}catch(e){if(mode==='hall'&&version===hallVersion){home();msg('정식 명상 입장이 종료되었거나 연결이 끊겼습니다. '+e.message)}}},30000);
  liveRefresh=setInterval(showPeople,10000);
 }
 window.addEventListener('pagehide',()=>{if(currentProgram&&!preview&&client)client.rpc('vf_leave',{p_program:currentProgram.id})});
