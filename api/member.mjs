@@ -24,17 +24,33 @@ async function signIn(email,password){
  if(error||!data?.user)return null;
  return {data,session:readSession(data)};
 }
+async function verifyMember(request){
+ const token=(request.headers.get('authorization')||'').match(/^Bearer ([-\w]+\.[-\w]+\.[-\w]+)$/i)?.[1];
+ if(!token||token.length>4096)return reply(401,{reason:'invalid-member'});
+ try{
+  const auth=createClient(URL,PUBLIC,{...opts,global:{headers:{Authorization:'Bearer '+token}}});
+  const {data,error}=await auth.auth.getUser(token);
+  if(error&&![400,401,403,422].includes(error.status))return fail(503,'회원 확인 서버에 연결하지 못했습니다.');
+  const user=data?.user;
+  if(error||!user||user.is_anonymous||user.app_metadata?.vf_nickname_member!==true)return reply(401,{reason:'invalid-member'});
+  const profile=await auth.from('vf_profiles').select('nickname').eq('user_id',user.id).maybeSingle();
+  if(profile.error)return fail(503,'회원 정보를 확인하지 못했습니다.');
+  if(typeof profile.data?.nickname!=='string')return reply(401,{reason:'invalid-member'});
+  return reply(200,{userId:user.id,nickname:profile.data.nickname});
+ }catch{return fail(503,'회원 확인 서버에 연결하지 못했습니다.')}
+}
 async function handleMember(request, fromMainSite){
  if(request.method!=='POST')return fail(405,'지원하지 않는 요청입니다.');
  const origin=request.headers.get('origin');
  if(origin&&origin!==new globalThis.URL(request.url).origin&&!fromMainSite)return fail(403,'잘못된 요청입니다.');
- const key=process.env.SUPABASE_SECRET_KEY;
- if(!key||(!key.startsWith('sb_secret_')&&!key.startsWith('eyJ')))return fail(503,'서버 회원가입 설정 중입니다. 잠시 후 다시 이용해 주세요.');
  if(!(request.headers.get('content-type')||'').toLowerCase().includes('application/json'))return fail(400,'잘못된 요청입니다.');
  let body;
  try{const raw=await request.text();if(Buffer.byteLength(raw,'utf8')>8192)return fail(413,'요청이 너무 큽니다.');body=JSON.parse(raw)}catch{return fail(400,'잘못된 요청입니다.')}
  if(!body||typeof body!=='object')return fail(400,'잘못된 요청입니다.');
  const action=body.action;
+ if(action==='verify')return origin?fail(403,'잘못된 요청입니다.'):verifyMember(request);
+ const key=process.env.SUPABASE_SECRET_KEY;
+ if(!key||(!key.startsWith('sb_secret_')&&!key.startsWith('eyJ')))return fail(503,'서버 회원가입 설정 중입니다. 잠시 후 다시 이용해 주세요.');
  if(fromMainSite&&action==='upgrade')return fail(403,'명상 사이트에서 비밀번호를 설정해 주세요.');
  const publicSession=session=>fromMainSite?{access_token:session.access_token}:session;
  if(!['available','register','login','upgrade'].includes(action))return fail(400,'잘못된 요청입니다.');
