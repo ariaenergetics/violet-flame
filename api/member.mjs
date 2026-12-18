@@ -26,7 +26,7 @@ async function signIn(email,password){
 async function handler(request){
  if(request.method!=='POST')return fail(405,'지원하지 않는 요청입니다.');
  const origin=request.headers.get('origin');
- if(origin&&origin!==new URL(request.url).origin)return fail(403,'잘못된 요청입니다.');
+ if(origin&&origin!==new globalThis.URL(request.url).origin)return fail(403,'잘못된 요청입니다.');
  const key=process.env.SUPABASE_SECRET_KEY;
  if(!key||(!key.startsWith('sb_secret_')&&!key.startsWith('eyJ')))return fail(503,'서버 회원가입 설정 중입니다. 잠시 후 다시 이용해 주세요.');
  if(!(request.headers.get('content-type')||'').toLowerCase().includes('application/json'))return fail(400,'잘못된 요청입니다.');
