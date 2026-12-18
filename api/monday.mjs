@@ -29,28 +29,21 @@ function mondaySettings(body){
   p_config:{hall_id:config.hall_id,color:config.color,strength:config.strength,effect:config.effect,surround:config.surround}};
 }
 
-async function saveSettings(admin,userId,settings){
- // Use the existing staff RPC with the verified account's identity. The session stays server-side.
+async function staffClient(admin,userId){
+ // Confirm the verified website user also has the existing meditation staff role.
+ // The temporary Supabase session never leaves this server.
  const {data:account,error:accountError}=await admin.auth.admin.getUserById(userId);
+ if(accountError)throw Error('account');
  const user=account?.user;
- if(accountError||user?.id!==userId||user.is_anonymous||user.app_metadata?.vf_nickname_member!==true||
-  !/^member-[a-f0-9-]{36}@violet-flame-rho\.vercel\.app$/.test(user.email||''))return fail(403,'이 명상 계정의 스태프 권한을 확인해 주세요.');
+ if(user?.id!==userId||user.is_anonymous||user.app_metadata?.vf_nickname_member!==true||
+  !/^member-[a-f0-9-]{36}@violet-flame-rho\.vercel\.app$/.test(user.email||''))return null;
  const {data:link,error:linkError}=await admin.auth.admin.generateLink({type:'magiclink',email:user.email});
  const tokenHash=link?.properties?.hashed_token;
- if(linkError||!tokenHash||link.user?.id!==userId)throw Error('staff_auth');
+ if(linkError||!tokenHash||link.user?.id!==userId)throw Error('staff_link');
  const staff=createClient(URL,PUBLIC,{auth:authOptions});
  const {data:login,error:loginError}=await staff.auth.verifyOtp({token_hash:tokenHash,type:'email'});
  if(loginError||!login?.session||login.user?.id!==userId)throw Error('staff_auth');
- try{
-  const {data:allowed,error:permissionError}=await staff.rpc('vf_is_staff');
-  if(permissionError)throw Error('staff_role');
-  if(!allowed)return fail(403,'명상 관리자에서 스태프 지정을 확인해 주세요.');
-  const {error}=await staff.rpc('vf_set_monday_hall',settings);
-  if(error)return fail(422,'명상 설정을 저장하지 못했습니다. 선택한 월요일 일정과 입력값을 확인해 주세요.');
-  return reply(200,{ok:true});
- }finally{
-  await staff.auth.signOut({scope:'local'}).catch(()=>{});
- }
+ return staff;
 }
 
 async function handler(request){
@@ -76,20 +69,32 @@ async function handler(request){
   if(!proof.ok)throw Error('main_site_auth');
   const {userId}=await proof.json();
   if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(userId||''))throw Error('main_site_auth');
-  stage='명상 스태프 권한 확인';
+  stage='명상 회원 인증';
   const key=process.env.SUPABASE_SECRET_KEY;
   if(!key)throw Error('staff_setup');
   const admin=createClient(URL,key,{auth:authOptions});
-  const {data:role,error:roleError}=await admin.from('vf_profiles').select('role').eq('user_id',userId).maybeSingle();
-  if(roleError)throw Error('staff_role');
-  if(role?.role!=='staff')return fail(403,'명상 관리자에서 이 계정의 스태프 지정을 확인해 주세요.');
-  if(settings){stage='명상 일정 저장';return await saveSettings(admin,userId,settings);}
-  stage='월요일 일정 불러오기';
-  const {data,error}=await admin.from('vf_programs').select('*')
-   .eq('is_visible',true).gt('starts_at',new Date().toISOString()).order('starts_at').limit(200);
-  if(error)throw Error('programs');
-  const programs=data.filter(program=>program.weekly_slot==='mon').map(({id,title,description,starts_at,weekly_slot,session_config,attendance_visibility})=>({id,title,description,starts_at,weekly_slot,session_config,attendance_visibility}));
-  return reply(200,{programs});
+  const staff=await staffClient(admin,userId);
+  if(!staff)return fail(403,'이 명상 계정을 확인해 주세요.');
+  try{
+   stage='명상 스태프 권한 확인';
+   const {data:allowed,error:permissionError}=await staff.rpc('vf_is_staff');
+   if(permissionError)throw Error('staff_role');
+   if(!allowed)return fail(403,'명상 관리자에서 이 계정의 스태프 지정을 확인해 주세요.');
+   if(settings){
+    stage='명상 일정 저장';
+    const {error}=await staff.rpc('vf_set_monday_hall',settings);
+    if(error)return fail(422,'명상 설정을 저장하지 못했습니다. 선택한 월요일 일정과 입력값을 확인해 주세요.');
+    return reply(200,{ok:true});
+   }
+   stage='월요일 일정 불러오기';
+   const {data,error}=await staff.from('vf_programs').select('*')
+    .eq('is_visible',true).gt('starts_at',new Date().toISOString()).order('starts_at').limit(200);
+   if(error)throw Error('programs');
+   const programs=data.filter(program=>program.weekly_slot==='mon').map(({id,title,description,starts_at,weekly_slot,session_config,attendance_visibility})=>({id,title,description,starts_at,weekly_slot,session_config,attendance_visibility}));
+   return reply(200,{programs});
+  }finally{
+   await staff.auth.signOut({scope:'local'}).catch(()=>{});
+  }
  }catch{
   return fail(503,stage+' 중 연결이 끊겼습니다. 잠시 후 다시 시도해 주세요.');
  }
