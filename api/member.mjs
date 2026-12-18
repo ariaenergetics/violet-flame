@@ -39,6 +39,31 @@ async function verifyMember(request){
   return reply(200,{userId:user.id,nickname:profile.data.nickname});
  }catch{return fail(503,'회원 확인 서버에 연결하지 못했습니다.')}
 }
+async function exchangeWebsiteSession(body,key){
+ if(!/^[a-f0-9]{64}$/.test(body.ticket||''))return fail(400,'회원 연결을 다시 열어 주세요.');
+ try{
+  const proof=await fetch(MAIN_SITE_ORIGIN+'/api/ext/v1/meditation-connect/redeem',{
+   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'session',ticket:body.ticket}),
+   redirect:'error',signal:AbortSignal.timeout(7000)
+  });
+  if(proof.status===403)return fail(401,'홈페이지 로그인 상태를 확인해 주세요.');
+  if(!proof.ok)throw Error('website_session');
+  const {userId}=await proof.json();
+  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(userId||''))return fail(401,'회원 계정을 확인해 주세요.');
+  const admin=createClient(URL,key,opts);
+  const {data:account,error:accountError}=await admin.auth.admin.getUserById(userId);
+  if(accountError)throw Error('website_account');
+  const user=account?.user;
+  if(user?.id!==userId||user.is_anonymous||user.app_metadata?.vf_nickname_member!==true||
+   !/^member-[a-f0-9-]{36}@violet-flame-rho\.vercel\.app$/.test(user.email||''))return fail(403,'명상 회원 계정을 확인해 주세요.');
+  const {data:link,error:linkError}=await admin.auth.admin.generateLink({type:'magiclink',email:user.email});
+  if(linkError||!link?.properties?.hashed_token||link.user?.id!==userId)throw Error('website_link');
+  const auth=createClient(URL,PUBLIC,opts);
+  const {data:login,error:loginError}=await auth.auth.verifyOtp({token_hash:link.properties.hashed_token,type:'email'});
+  if(loginError||login?.user?.id!==userId)throw Error('website_login');
+  return reply(200,{session:readSession(login)});
+ }catch{return fail(503,'홈페이지 회원 연결에 실패했습니다. 잠시 후 다시 이용해 주세요.')}
+}
 async function handleMember(request, fromMainSite){
  if(request.method!=='POST')return fail(405,'지원하지 않는 요청입니다.');
  const origin=request.headers.get('origin');
@@ -51,6 +76,10 @@ async function handleMember(request, fromMainSite){
  if(action==='verify')return origin?fail(403,'잘못된 요청입니다.'):verifyMember(request);
  const key=process.env.SUPABASE_SECRET_KEY;
  if(!key||(!key.startsWith('sb_secret_')&&!key.startsWith('eyJ')))return fail(503,'서버 회원가입 설정 중입니다. 잠시 후 다시 이용해 주세요.');
+ if(action==='website-session'){
+  if(origin!=='https://meditation.violetkorea.com')return fail(403,'잘못된 요청입니다.');
+  return exchangeWebsiteSession(body,key);
+ }
  if(fromMainSite&&action==='upgrade')return fail(403,'명상 사이트에서 비밀번호를 설정해 주세요.');
  const publicSession=session=>fromMainSite?{access_token:session.access_token}:session;
  if(!['available','register','login','upgrade'].includes(action))return fail(400,'잘못된 요청입니다.');

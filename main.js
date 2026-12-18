@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id), photo=$('photo'), stage=$('stage'), pan
 cv.width=1400;cv.height=788;
 const images=['','images/center-1.jpg','images/center-2.jpg','images/center-3.jpg','images/center-4.jpg'];
 let mode='home',preview=true,seat=0,start=0,effects=true,transition=0,currentProgram=null;
+let memberChecking=true;
 let client=null,user=null,profile=null,programs=[],comments=[],channel=null,heartbeat=0,liveRefresh=0,joining=false;
 let displayedHallSettings=null,previewProgram=null;
 const hallView=$('hall-view'),seatControls=$('seat-controls'),seatToggle=$('seat-toggle');
@@ -58,6 +59,39 @@ async function callMember(action,payload={},token){
  let data;try{data=await r.json()}catch{throw Error('회원 인증 서버가 아직 배포되지 않았습니다.')}
  if(!r.ok)throw Error(data.error||'다시 시도해 주세요.');return data;
 }
+const mainSite='https://violetkorea.com', linkedSessionKey='vf-website-member';
+function websiteAccount(action,fields={}){
+ return new Promise((resolve,reject)=>{
+  const frame=document.createElement('iframe');
+  frame.hidden=true;frame.title='홈페이지 회원 연결';frame.src=mainSite+'/meditation-connection';
+  const finish=(error,result)=>{clearTimeout(timer);window.removeEventListener('message',receive);frame.remove();error?reject(error):resolve(result);};
+  function receive(event){
+   if(event.origin!==mainSite||event.source!==frame.contentWindow)return;
+   if(event.data?.type==='meditation-account-ready')frame.contentWindow.postMessage({type:'meditation-account-request',action,...fields},mainSite);
+   if(event.data?.type==='meditation-account-result')finish(event.data.error?Error('회원 연결 실패'):null,event.data.result);
+  }
+  const timer=setTimeout(()=>finish(Error('회원 연결 시간 초과')),8000);
+  window.addEventListener('message',receive);
+  document.body.append(frame);
+ });
+}
+function linkedMember(){try{return localStorage.getItem(linkedSessionKey)}catch{return null}}
+function markLinkedMember(id){try{if(id)localStorage.setItem(linkedSessionKey,id);else localStorage.removeItem(linkedSessionKey)}catch{}}
+async function syncWebsiteAccount(){
+ if(location.origin!=='https://meditation.violetkorea.com')return;
+ const status=await websiteAccount('check');
+ if(!status?.signedIn){
+  if(user&&linkedMember()===user.id){check(await client.auth.signOut({scope:'local'}));user=null;}
+  markLinkedMember(null);return;
+ }
+ if(user?.id!==status.userId){
+  const result=await callMember('website-session',{ticket:status.ticket});
+  const signedIn=check(await client.auth.setSession(result.session)).user;
+  if(signedIn?.id!==status.userId){await client.auth.signOut({scope:'local'});throw Error('회원 계정이 일치하지 않습니다.')}
+  user=signedIn;
+ }
+ markLinkedMember(user.id);
+}
 function openAuth(kind){
  const dialog=$('auth-dialog'),form=$('auth-form'),title=$('auth-title'),status=$('auth-status');
  form.replaceChildren();status.textContent='';title.textContent=kind==='register'?'간편가입':kind==='upgrade'?'비밀번호 설정':'로그인';
@@ -91,7 +125,9 @@ function openAuth(kind){
    const token=kind==='upgrade'?check(await client.auth.getSession()).session?.access_token:null;
    const data=await callMember(kind,{nickname:name,password:pass.value},token);
    if(!data.session){status.textContent='비밀번호 저장 완료. 닉네임과 비밀번호로 로그인해 주세요.'; if(kind==='upgrade')await loadProfile();dialog.close();openAuth('login');$('auth-status').textContent='저장되었습니다. 다시 로그인해 주세요.';return}
-   user=check(await client.auth.setSession(data.session)).user;await loadProfile();await loadCommunity();dialog.close();msg(kind==='register'?'가입이 완료되었습니다.':kind==='upgrade'?'비밀번호 설정 완료.':'로그인되었습니다.');
+   user=check(await client.auth.setSession(data.session)).user;await loadProfile();
+   if(location.origin==='https://meditation.violetkorea.com'&&profile){try{await websiteAccount('login',{token:data.session.access_token,nickname:profile.nickname});markLinkedMember(user.id)}catch{markLinkedMember(null)}}
+   await loadCommunity();dialog.close();msg(kind==='register'?'가입이 완료되었습니다.':kind==='upgrade'?'비밀번호 설정 완료.':'로그인되었습니다.');
   }catch(e){status.textContent=e.message}
   finally{busy=false;submit.disabled=kind==='register'&&(!checked||checked!==nick.value.trim());if(checkBtn)checkBtn.disabled=false;$('auth-close').disabled=false}
  };
@@ -100,10 +136,13 @@ function openAuth(kind){
 }
 function renderMember(){
  const root=$('member');root.replaceChildren();
+ if(memberChecking){root.append(node('span','회원 확인 중…'));return}
  if(profile){
   root.append(node('span',profile.nickname+'님'),button('쪽지함',()=>location.href='mail.html','secondary'),button('내 공간',()=>msg('내 닉네임: '+profile.nickname+' · '+(needsPassword?'기존 회원은 비밀번호를 설정해 주세요.':'닉네임과 비밀번호로 다시 로그인할 수 있습니다. 비밀번호를 안전하게 보관해 주세요.')),'secondary'));
   if(needsPassword){root.append(button('비밀번호 설정',()=>openAuth('upgrade')))}
-  else root.append(button('로그아웃',async()=>{try{home();check(await client.auth.signOut({scope:'local'}));user=profile=null;staffAllowed=false;needsPassword=false;renderMember();await loadCommunity();msg('로그아웃했습니다.')}catch(e){msg(e.message)}},'secondary'));
+  else root.append(button('로그아웃',async()=>{try{home();const previousId=user?.id;
+   if(previousId&&location.origin==='https://meditation.violetkorea.com')await websiteAccount('logout',{userId:previousId}).catch(()=>{});
+   check(await client.auth.signOut({scope:'local'}));markLinkedMember(null);user=profile=null;staffAllowed=false;needsPassword=false;renderMember();await loadCommunity();msg('로그아웃했습니다.')}catch(e){msg(e.message)}},'secondary'));
   if(staffAllowed)root.append(button('관리자',()=>location.href='/admin?mode=staff'));return
  }
  root.append(button('간편가입',()=>openAuth('register')),button('로그인',()=>openAuth('login'),'secondary'));
@@ -170,6 +209,7 @@ function home(){
  clearTimeout(transition);if(mode==='hall'||mode==='lobby'||mode==='journey')cleanHall();mode='home';landing=true;preview=true;stage.classList.remove('enter','travel');photo.src=images[4];$('tag').textContent='바이올렛 불꽃';$('people').hidden=true;$('landing').hidden=false;stage.hidden=true;panel.hidden=true;renderCards();renderCommunity();
 }
 function admit(p){
+ if(memberChecking)return msg('회원 정보를 확인하고 있습니다. 잠시 후 다시 입장해 주세요.');
  if(!profile){openAuth('login');return}
  if(getDay(p)==='mon'&&!hallSettings(p))return msg('월요일 특별명상홀 설정 중입니다. 설정 후 입장할 수 있습니다.');
  if(Date.now()<new Date(p.doors_at).getTime()||Date.now()>=new Date(p.ends_at).getTime())return msg('입장 시간: '+fmt(p.doors_at)+' ~ '+fmt(p.ends_at));
@@ -326,7 +366,7 @@ function startLive(){
  liveRefresh=setInterval(showPeople,10000);
 }
 window.addEventListener('pagehide',()=>{if(currentProgram&&!preview&&client)client.rpc('vf_leave',{p_program:currentProgram.id})});
-(async()=>{home();renderMember();try{if(!window.supabase)throw Error('연결 라이브러리를 불러올 수 없습니다.');client=window.supabase.createClient(VF_URL,VF_PUBLISHABLE_KEY,{auth:{storageKey:'vf-member-session'}});user=check(await client.auth.getSession()).session?.user||null;await loadProfile();await loadCommunity();if(mode==='home'&&landing)home();}catch(e){loadingPrograms=false;renderCards();msg('서버 설정을 확인해 주세요: '+e.message);renderMember()}})();
+(async()=>{home();renderMember();try{if(!window.supabase)throw Error('연결 라이브러리를 불러올 수 없습니다.');client=window.supabase.createClient(VF_URL,VF_PUBLISHABLE_KEY,{auth:{storageKey:'vf-member-session'}});user=check(await client.auth.getSession()).session?.user||null;try{await syncWebsiteAccount()}catch(e){console.warn('홈페이지 회원 연결을 확인하지 못했습니다.')}memberChecking=false;await loadProfile();await loadCommunity();if(mode==='home'&&landing)home();}catch(e){memberChecking=false;loadingPrograms=false;renderCards();msg('서버 설정을 확인해 주세요: '+e.message);renderMember()}})();
 
 setInterval(updateCountdowns,1000);
 setInterval(()=>{if(client&&mode==='home'&&!$('auth-dialog').open&&!['TEXTAREA','INPUT'].includes(document.activeElement?.tagName))loadCommunity().catch(e=>console.warn(e.message))},90000);
