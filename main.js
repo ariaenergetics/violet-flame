@@ -101,7 +101,7 @@ function renderMember(){
   root.append(node('span',profile.nickname+'님'),button('쪽지함',()=>location.href='mail.html','secondary'),button('내 공간',()=>msg('내 닉네임: '+profile.nickname+' · '+(needsPassword?'기존 회원은 비밀번호를 설정해 주세요.':'닉네임과 비밀번호로 다시 로그인할 수 있습니다. 비밀번호를 안전하게 보관해 주세요.')),'secondary'));
   if(needsPassword){root.append(button('비밀번호 설정',()=>openAuth('upgrade')))}
   else root.append(button('로그아웃',async()=>{try{home();check(await client.auth.signOut({scope:'local'}));user=profile=null;staffAllowed=false;needsPassword=false;renderMember();await loadCommunity();msg('로그아웃했습니다.')}catch(e){msg(e.message)}},'secondary'));
-  if(staffAllowed)root.append(button('관리자',()=>location.href='admin.html?mode=staff'));return
+  if(staffAllowed)root.append(button('관리자',()=>location.href='/admin?mode=staff'));return
  }
  root.append(button('간편가입',()=>openAuth('register')),button('로그인',()=>openAuth('login'),'secondary'));
 }

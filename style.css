@@ -52,3 +52,66 @@ button.danger{color:#ffd6dc;background:#582733;border-color:#a8606e}button.dange
 @media(max-width:600px){.staff-tabs .staff-tab{padding:8px 11px;font-size:12px}.staff-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.staff-metric{padding:11px}.staff-metric strong{font-size:25px}.staff-filter input{width:100%}.staff-section .box{padding:12px}}
 
 .hall-select-image{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border:1px solid var(--line);border-radius:12px;box-shadow:0 0 18px color-mix(in srgb,var(--preview-glow,#ead3a8) 35%,transparent)}.hall-select-caption{margin:5px 0 10px;text-align:center;font-size:17px;color:var(--gold)}.staff-section form input[type=color]{height:46px;padding:4px}.staff-section form input[type=range]{padding:0;accent-color:#c7a6ed}.staff-section form textarea{min-height:90px}
+
+/* Public schedule and account forms share the main Violet Flame palette. */
+.meditation-site{
+ --violet-background:#f1eaf8;
+ --violet-surface:#fbf8fe;
+ --violet-deep:#211336;
+ --violet-accent:#6b3aa8;
+ --violet-text:#30233d;
+ --violet-muted:#5f506e;
+ --violet-border:#e1d4ec;
+}
+.meditation-site #stage{background:var(--violet-deep)}
+.meditation-site:has(#stage[hidden]){
+ color-scheme:light;
+ --surface:var(--violet-surface);
+ --gold:var(--violet-accent);
+ --pale:var(--violet-text);
+ --muted:var(--violet-muted);
+ --line:var(--violet-border);
+ min-height:100vh;
+ color:var(--violet-text);
+ background:var(--violet-background);
+}
+.meditation-site:has(#stage[hidden]) :is(header,footer,.weekly-nav){
+ background:var(--violet-background);
+ border-color:var(--violet-border);
+}
+.meditation-site .hero{
+ background:var(--violet-deep);
+ border-radius:0 0 18px 18px;
+ padding-inline:12px;
+ margin-bottom:24px;
+}
+.meditation-site #landing>.weekly-title{color:var(--violet-text)}
+.meditation-site button.day-card{
+ background:var(--violet-surface);
+ border-color:var(--violet-border);
+ box-shadow:0 10px 28px #21133617;
+}
+.meditation-site button.day-card:hover,.meditation-site button.day-card:focus-visible{
+ border-color:var(--violet-accent);
+ outline-color:var(--violet-accent);
+}
+.meditation-site .day-card .card-copy{background:var(--violet-surface)}
+.meditation-site .card-copy h2{color:var(--violet-text)}
+.meditation-site .card-copy :is(p,.door-time,.countdown){color:var(--violet-muted)}
+.meditation-site .card-copy :is(.card-day,.session-title){color:var(--violet-accent)}
+.meditation-site .card-action,
+.meditation-site:has(#stage[hidden]) button:not(.day-card,.secondary,.nickname-button){
+ background:var(--violet-accent);
+ border-color:var(--violet-accent);
+ color:#fff;
+}
+.meditation-site:has(#stage[hidden]) button:not(.day-card,.secondary,.nickname-button):hover,
+.meditation-site .day-card:hover .card-action{background:#542987}
+.meditation-site:has(#stage[hidden]) :is(button.secondary,input,textarea,select),
+.meditation-site:has(#stage[hidden]) #auth-dialog{
+ background:var(--violet-surface);
+ border-color:var(--violet-border);
+ color:var(--violet-text);
+}
+.meditation-site:has(#stage[hidden]) :is(#message,#auth-status){color:var(--violet-accent)}
+.meditation-site:has(#stage[hidden]) .auth-switch{border-color:var(--violet-border)}
