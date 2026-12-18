@@ -161,6 +161,7 @@ function cleanHall(){
  currentProgram=null;displayedHallSettings=null;previewProgram=null;
 }
 function home(){
+ document.body.classList.remove('preview-mode');
  clearTimeout(transition);if(mode==='hall'||mode==='lobby'||mode==='journey')cleanHall();mode='home';landing=true;preview=true;stage.classList.remove('enter','travel');photo.src=images[4];$('tag').textContent='바이올렛 불꽃';$('people').hidden=true;$('landing').hidden=false;stage.hidden=true;panel.hidden=true;renderCards();renderCommunity();
 }
 function admit(p){
@@ -173,6 +174,7 @@ function lobby(p){
  // Skip the old entrance building artwork; go directly to the guardian
  // angels' waiting corridor, then choose the seat.
  clearTimeout(transition);setStageCompact(true);preview=p;landing=false;
+ document.body.classList.toggle('preview-mode',p);
  $('landing').hidden=true;stage.hidden=false;panel.hidden=false;$('community').hidden=true;
  stage.classList.remove('travel','enter');waiting(p);
 }

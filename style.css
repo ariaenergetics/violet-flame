@@ -64,7 +64,9 @@ button.danger{color:#ffd6dc;background:#582733;border-color:#a8606e}button.dange
  --violet-border:#e1d4ec;
 }
 .meditation-site #stage{background:var(--violet-deep)}
-.meditation-site:has(#stage[hidden]){
+.meditation-site.preview-mode #stage{background:var(--violet-background)}
+.meditation-site.preview-mode #tag{color:#f6e8ff}
+.meditation-site:is(.preview-mode,:has(#stage[hidden])){
  color-scheme:light;
  --surface:var(--violet-surface);
  --gold:var(--violet-accent);
@@ -75,7 +77,7 @@ button.danger{color:#ffd6dc;background:#582733;border-color:#a8606e}button.dange
  color:var(--violet-text);
  background:var(--violet-background);
 }
-.meditation-site:has(#stage[hidden]) :is(header,footer,.weekly-nav){
+.meditation-site:is(.preview-mode,:has(#stage[hidden])) :is(header,footer,.weekly-nav){
  background:var(--violet-background);
  border-color:var(--violet-border);
 }
@@ -107,18 +109,18 @@ button.danger{color:#ffd6dc;background:#582733;border-color:#a8606e}button.dange
  font-weight:700;
 }
 .meditation-site .card-action,
-.meditation-site:has(#stage[hidden]) button:not(.day-card,.secondary,.nickname-button){
+.meditation-site:is(.preview-mode,:has(#stage[hidden])) button:not(.day-card,.secondary,.nickname-button){
  background:var(--violet-accent);
  border-color:var(--violet-accent);
  color:#fff;
 }
-.meditation-site:has(#stage[hidden]) button:not(.day-card,.secondary,.nickname-button):hover,
+.meditation-site:is(.preview-mode,:has(#stage[hidden])) button:not(.day-card,.secondary,.nickname-button):hover,
 .meditation-site .day-card:hover .card-action{background:#542987}
-.meditation-site:has(#stage[hidden]) :is(button.secondary,input,textarea,select),
-.meditation-site:has(#stage[hidden]) #auth-dialog{
+.meditation-site:is(.preview-mode,:has(#stage[hidden])) :is(button.secondary,input,textarea,select),
+.meditation-site:is(.preview-mode,:has(#stage[hidden])) #auth-dialog{
  background:var(--violet-surface);
  border-color:var(--violet-border);
  color:var(--violet-text);
 }
-.meditation-site:has(#stage[hidden]) :is(#message,#auth-status){color:var(--violet-accent)}
-.meditation-site:has(#stage[hidden]) .auth-switch{border-color:var(--violet-border)}
+.meditation-site:is(.preview-mode,:has(#stage[hidden])) :is(#message,#auth-status){color:var(--violet-accent)}
+.meditation-site:is(.preview-mode,:has(#stage[hidden])) .auth-switch{border-color:var(--violet-border)}
