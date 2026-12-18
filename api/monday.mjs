@@ -66,6 +66,7 @@ async function handler(request){
  if(!['list','save'].includes(body?.action)||!/^[a-f0-9]{64}$/.test(body.ticket||''))return fail(400,'명상 설정 화면을 다시 열어 주세요.');
  const settings=body.action==='save'?mondaySettings(body.settings):null;
  if(body.action==='save'&&!settings)return fail(400,'월요일 일정과 명상 설정을 확인해 주세요.');
+ let stage='홈페이지 로그인 연결';
  try{
   const proof=await fetch(SITE+'/api/ext/v1/monday-access/redeem',{
    method:'POST',headers:{'Content-Type':'application/json'},
@@ -75,19 +76,22 @@ async function handler(request){
   if(!proof.ok)throw Error('main_site_auth');
   const {userId}=await proof.json();
   if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(userId||''))throw Error('main_site_auth');
+  stage='명상 스태프 권한 확인';
   const key=process.env.SUPABASE_SECRET_KEY;
   if(!key)throw Error('staff_setup');
   const admin=createClient(URL,key,{auth:authOptions});
   const {data:role,error:roleError}=await admin.from('vf_profiles').select('role').eq('user_id',userId).maybeSingle();
   if(roleError)throw Error('staff_role');
   if(role?.role!=='staff')return fail(403,'명상 관리자에서 이 계정의 스태프 지정을 확인해 주세요.');
-  if(settings)return await saveSettings(admin,userId,settings);
-  const {data,error}=await admin.from('vf_programs').select('id,title,description,starts_at,weekly_slot,session_config,attendance_visibility')
-   .eq('is_visible',true).eq('weekly_slot','mon').gt('starts_at',new Date().toISOString()).order('starts_at').limit(100);
+  if(settings){stage='명상 일정 저장';return await saveSettings(admin,userId,settings);}
+  stage='월요일 일정 불러오기';
+  const {data,error}=await admin.from('vf_programs').select('*')
+   .eq('is_visible',true).gt('starts_at',new Date().toISOString()).order('starts_at').limit(200);
   if(error)throw Error('programs');
-  return reply(200,{programs:data});
+  const programs=data.filter(program=>program.weekly_slot==='mon').map(({id,title,description,starts_at,weekly_slot,session_config,attendance_visibility})=>({id,title,description,starts_at,weekly_slot,session_config,attendance_visibility}));
+  return reply(200,{programs});
  }catch{
-  return fail(503,'명상 설정 서버에 일시적으로 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+  return fail(503,stage+' 중 연결이 끊겼습니다. 잠시 후 다시 시도해 주세요.');
  }
 }
 export default {fetch:handler};
