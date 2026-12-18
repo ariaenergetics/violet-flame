@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id),content=$('admin-content'),member=$('admin-member');
-const staffMode=new URLSearchParams(location.search).get('mode')==='staff';
+const mondayOnly=document.body.classList.contains('monday-settings');
+const staffMode=mondayOnly||new URLSearchParams(location.search).get('mode')==='staff';
 let client=null,user=null,profile=null,liveTimer=0;
 function node(type,text,cls){const e=document.createElement(type);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
 function button(text,fn,cls){const b=node('button',text,cls);b.type='button';b.addEventListener('click',fn);return b}
@@ -15,6 +16,7 @@ async function init(){
  if(liveTimer){clearInterval(liveTimer);liveTimer=0}
  if(!client){if(!window.supabase)throw Error('서버 연결 라이브러리 오류');client=window.supabase.createClient(VF_URL,VF_PUBLISHABLE_KEY,{auth:{storageKey:staffMode?'vf-member-session':'vf-admin-session'}})}
  user=check(await client.auth.getSession()).session?.user||null;profile=null;member.replaceChildren();content.replaceChildren();
+ if(mondayOnly){await mondayPage();return}
  document.querySelector('h1').textContent=staffMode?'스태프 관리자':'최고관리자';
  if(!user){if(staffMode){content.append(node('p','홈페이지에서 지정된 스태프 닉네임으로 로그인한 뒤 관리자 메뉴를 이용하세요.'));return}login();return}
  profile=check(await client.from('vf_profiles').select('*').eq('user_id',user.id).maybeSingle());
@@ -151,23 +153,14 @@ async function staffMail(root){
  }
  await refresh();return prefill;
 }
-async function staffDashboard(){
- const allowed=check(await client.rpc('vf_is_staff'));if(!allowed){content.append(node('p','스태프 권한이 필요합니다.'));return}
- const tabs=makeTabNav(),overview=tabs.add('overview','대시보드'),sessions=tabs.add('sessions','명상 운영'),members=tabs.add('members','회원 관리'),visits=tabs.add('visits','방문 통계'),board=tabs.add('board','게시판 관리'),mail=tabs.add('mail','쪽지 관리');
- const info=box('운영 현황'),metrics=node('div',undefined,'staff-metrics'),visitMetrics=node('div',undefined,'staff-metrics');info.append(metrics,visitMetrics,button('전체 새로고침',()=>init().catch(e=>msg(e.message)),'secondary'));overview.append(info);tabs.select(staffTab);
- const [p,a,total,staff,newMembers,unread]=await Promise.all([client.from('vf_programs').select('*').eq('is_visible',true).order('starts_at').limit(200),client.from('vf_applications').select('*,vf_profiles(nickname)').order('created_at',{ascending:false}).limit(500),client.from('vf_profiles').select('user_id',{count:'exact',head:true}),client.from('vf_profiles').select('user_id',{count:'exact',head:true}).eq('role','staff'),client.from('vf_profiles').select('user_id',{count:'exact',head:true}).gte('created_at',new Date(new Date(Date.now()+9*3600000).toISOString().slice(0,10)+'T00:00:00+09:00').toISOString()),client.from('vf_messages').select('id',{count:'exact',head:true}).eq('receiver_id',user.id).is('read_at',null)]);
- const programs=check(p)||[],applications=check(a)||[],titles=new Map(programs.map(x=>[x.id,x.title+' · '+fmt(x.starts_at)]));
- for(const r of [total,staff,newMembers,unread])check(r);
- metrics.append(metric('전체 회원',total.count),metric('스태프',staff.count),metric('오늘 신규 회원',newMembers.count),metric('읽지 않은 내 쪽지',unread.count));
- const mailComposer=await staffMail(mail);await memberDashboard(members,tabs,mailComposer);await visitDashboard(visits,visitMetrics);
- // 월요일 전용 세션홀 선택·미리보기·저장
+function options(el,items){el.replaceChildren(...items.map(([value,text])=>{const o=node('option',text);o.value=value;return o}))}
+function mondaySettings(programs){
  const monday=box('월요일 특별명상 지정'),mf=node('form'),ml=node('label','진행할 월요일 선택'),ms=node('select');ms.required=true;
  const mondays=programs.filter(x=>x.weekly_slot==='mon'&&new Date(x.starts_at)>new Date());
  ml.append(document.createElement('br'),ms);mf.append(ml);
  for(const p of mondays){const o=node('option',fmt(p.starts_at)+' · '+p.title);o.value=p.id;ms.append(o)}
  const group=node('select'),being=node('select'),visibility=node('select'),effect=node('select'),surround=node('select');
  function addSelect(label,el){const l=node('label',label);l.append(el);mf.append(l);return el}
- function options(el,items){el.replaceChildren(...items.map(([value,text])=>{const o=node('option',text);o.value=value;return o}))}
  options(group,HALL_GROUPS.map(x=>[x,x]));addSelect('세션 계열',group);addSelect('전용 명상홀 · 영적 존재',being);
  const previewImg=node('img');previewImg.className='hall-select-image';previewImg.alt='선택한 전용 명상홀';const previewName=node('p',undefined,'hall-select-caption');mf.append(previewImg,previewName);
  const mt=field(mf,'특별명상 제목','text','세션 제목'),md=field(mf,'명상 안내','textarea','세션 내용 또는 안내');md.required=false;mt.maxLength=150;md.maxLength=5000;
@@ -202,7 +195,48 @@ async function staffDashboard(){
   check(await client.rpc('vf_set_monday_hall',{p_program:Number(ms.value),p_title:mt.value,p_description:md.value,p_config:{hall_id:being.value,color:color.value,effect:effect.value,strength:Number(strength.value),surround:surround.value},p_visibility:visibility.value}));
   msg('월요일 전용 명상홀과 빛 효과 설정을 저장했습니다.');await init()
  });monday.append(mf)}else monday.append(node('p','예정된 월요일 명상 일정이 없습니다.'));
- monday.append(node('small','입장 20:40 · 진행 21:00–21:30. 총 '+HALL_CATALOG.length+'개 전용 명상홀. 설정은 모든 참가자에게 적용됩니다.'));sessions.append(monday);
+ monday.append(node('small','입장 20:40 · 진행 21:00–21:30. 총 '+HALL_CATALOG.length+'개 전용 명상홀. 설정은 모든 참가자에게 적용됩니다.'));
+ return monday;
+}
+function mondayLogin(){
+ const card=box('명상 스태프 로그인'),form=node('form');
+ const nickname=field(form,'닉네임','text'),password=field(form,'비밀번호','password');
+ nickname.autocomplete='username';nickname.maxLength=24;password.autocomplete='current-password';
+ submit(form,'로그인',async()=>{
+  const response=await fetch('/api/member',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login',nickname:nickname.value.trim(),password:password.value})});
+  const result=await response.json().catch(()=>null);
+  if(!response.ok||!result?.session)throw Error(result?.error||'닉네임 로그인 상태를 확인해 주세요.');
+  check(await client.auth.setSession(result.session));msg();await init();
+ });
+ card.append(form);content.append(card);
+}
+async function mondayPage(){
+ if(!user){mondayLogin();return}
+ member.append(button('명상 계정 로그아웃',async()=>{try{check(await client.auth.signOut({scope:'local'}));msg();await init()}catch(e){msg(e.message)}},'secondary'));
+ const role=check(await client.from('vf_profiles').select('nickname,role').eq('user_id',user.id).maybeSingle());
+ if(role?.role!=='staff'||!check(await client.rpc('vf_is_staff'))){
+  content.append(node('p','월요일 단체명상을 설정하려면 단체명상 스태프로 승인된 계정이 필요합니다.'));return;
+ }
+ member.prepend(node('span',role.nickname+'님'));
+ const result=await client.from('vf_programs').select('*').eq('is_visible',true).eq('weekly_slot','mon').gt('starts_at',new Date().toISOString()).order('starts_at').limit(100);
+ content.append(mondaySettings(check(result)||[]));
+}
+if(mondayOnly&&window.parent!==window){
+ const page=document.querySelector('main');
+ const report=()=>window.parent.postMessage({type:'violet-monday-height',height:Math.ceil(page.getBoundingClientRect().height)+4},'https://violetkorea.com');
+ new ResizeObserver(report).observe(page);
+ report();
+}
+async function staffDashboard(){
+ const allowed=check(await client.rpc('vf_is_staff'));if(!allowed){content.append(node('p','스태프 권한이 필요합니다.'));return}
+ const tabs=makeTabNav(),overview=tabs.add('overview','대시보드'),sessions=tabs.add('sessions','명상 운영'),members=tabs.add('members','회원 관리'),visits=tabs.add('visits','방문 통계'),board=tabs.add('board','게시판 관리'),mail=tabs.add('mail','쪽지 관리');
+ const info=box('운영 현황'),metrics=node('div',undefined,'staff-metrics'),visitMetrics=node('div',undefined,'staff-metrics');info.append(metrics,visitMetrics,button('전체 새로고침',()=>init().catch(e=>msg(e.message)),'secondary'));overview.append(info);tabs.select(staffTab);
+ const [p,a,total,staff,newMembers,unread]=await Promise.all([client.from('vf_programs').select('*').eq('is_visible',true).order('starts_at').limit(200),client.from('vf_applications').select('*,vf_profiles(nickname)').order('created_at',{ascending:false}).limit(500),client.from('vf_profiles').select('user_id',{count:'exact',head:true}),client.from('vf_profiles').select('user_id',{count:'exact',head:true}).eq('role','staff'),client.from('vf_profiles').select('user_id',{count:'exact',head:true}).gte('created_at',new Date(new Date(Date.now()+9*3600000).toISOString().slice(0,10)+'T00:00:00+09:00').toISOString()),client.from('vf_messages').select('id',{count:'exact',head:true}).eq('receiver_id',user.id).is('read_at',null)]);
+ const programs=check(p)||[],applications=check(a)||[],titles=new Map(programs.map(x=>[x.id,x.title+' · '+fmt(x.starts_at)]));
+ for(const r of [total,staff,newMembers,unread])check(r);
+ metrics.append(metric('전체 회원',total.count),metric('스태프',staff.count),metric('오늘 신규 회원',newMembers.count),metric('읽지 않은 내 쪽지',unread.count));
+ const mailComposer=await staffMail(mail);await memberDashboard(members,tabs,mailComposer);await visitDashboard(visits,visitMetrics);
+ sessions.append(mondaySettings(programs));
 
  // 정기 회차의 참석자 공개 설정은 월·수·금 각각 변경 가능.
  const privacy=box('명상홀 참석자 공개 설정'),pf=node('form'),ps=node('select'),pv=node('select');

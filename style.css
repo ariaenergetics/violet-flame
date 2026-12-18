@@ -228,3 +228,23 @@ body.hall-expanded{overflow:hidden}
 }
 #hall-view:is(:fullscreen,.expanded-hall) #seat-controls{flex:none}
 #hall-view:is(:fullscreen,.expanded-hall) .fullscreen-close{display:inline-block}
+
+.monday-settings{
+ color-scheme:light;
+ --background:#f1eaf8;
+ --surface:#fbf8fe;
+ --gold:#6b3aa8;
+ --pale:#30233d;
+ --muted:#5f506e;
+ --line:#e1d4ec;
+ background:var(--background);
+}
+.monday-settings .admin{max-width:850px;padding:8px 12px 12px}
+.monday-settings #admin-member{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.monday-settings #admin-message:empty{display:none}
+.monday-settings .box{margin:0 0 4px}
+.monday-settings label :is(input,textarea,select){display:block;width:100%;margin-top:6px}
+.monday-settings input[type=color]{height:44px;padding:4px}
+.monday-settings input[type=range]{padding:0;accent-color:var(--gold)}
+.monday-settings :is(input,textarea,select,button.secondary){color:var(--pale);background:#fff;border-color:var(--line)}
+.monday-settings button:not(.secondary){background:var(--gold)}
