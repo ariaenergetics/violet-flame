@@ -12,6 +12,7 @@ let selectedDay='mon',previewDay='wed',landing=true,staffAllowed=false,needsPass
 const scheduleTabs=[['mon','월요일 특별명상'],['wed','수요일 정화명상'],['fri','금요일 평화명상']];
 const cardInfo={fri:{day:'FRIDAY · 금요일',title:'지구 평화명상',img:'images/friday-card.jpg'},mon:{day:'MONDAY · 월요일',title:'특별 단체 세션',img:'images/monday-card.jpg'},wed:{day:'WEDNESDAY · 수요일',title:'바이올렛 불꽃 카르마 정화명상',img:'images/center-3.jpg'}};
 const labels=Object.fromEntries(scheduleTabs);
+const peaceMeditationUrl='https://violetkorea.com/earth-peace';
 const detailTitles={mon:'관리자 지정 특별세션',wed:'바이올렛 불꽃 카르마 정화명상',fri:'지구 평화명상'};
 function getDay(p){if(p?.weekly_slot)return p.weekly_slot;const day=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',weekday:'short'}).format(new Date(p.starts_at));return ({Mon:'mon',Wed:'wed',Fri:'fri'})[day]||'other'}
 function nicknameLink(n,extra=''){if(profile?.nickname===n)return node('span',n+extra);const a=node('a',n+extra,'nickname-link');a.href='mail.html?to='+encodeURIComponent(n);a.target='_blank';a.rel='noopener';a.title=n+'님에게 쪽지 보내기';return a}
@@ -36,6 +37,7 @@ function renderCards(){
 }
 function setStageCompact(compact){stage.style.maxHeight=compact?'min(43vh, 420px)':'';stage.style.maxWidth=compact?'900px':'';stage.style.marginInline=compact?'auto':'';}
 function showDay(day){
+ if(day==='fri'){location.href=peaceMeditationUrl;return}
  setStageCompact(true);
  selectedDay=day;landing=false;mode='home';preview=true;msg();$('landing').hidden=true;stage.hidden=true;panel.hidden=false;$('tag').textContent=labels[day];$('people').hidden=true;renderDetail();renderCommunity();
  window.scrollTo({top:0,behavior:'smooth'});
