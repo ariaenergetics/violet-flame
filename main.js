@@ -5,7 +5,8 @@ const images=['','images/center-1.jpg','images/center-2.jpg','images/center-3.jp
 let mode='home',preview=true,seat=0,start=0,effects=true,transition=0,currentProgram=null;
 let client=null,user=null,profile=null,programs=[],comments=[],channel=null,heartbeat=0,liveRefresh=0,joining=false;
 let displayedHallSettings=null,previewProgram=null;
-let seatControls=null,seatButtons=[],seatSwitching=false,hallVersion=0,presenceWrite=Promise.resolve();
+const hallView=$('hall-view'),seatControls=$('seat-controls'),seatToggle=$('seat-toggle');
+let seatButtons=[],seatHideTimer,seatSwitching=false,hallVersion=0,presenceWrite=Promise.resolve();
 const seatNames=['앞좌석','중간좌석','뒤쪽좌석'];
 let selectedDay='mon',previewDay='wed',landing=true,staffAllowed=false,needsPassword=false,loadingPrograms=true,cardScheduleKey='';
 const scheduleTabs=[['mon','월요일 특별명상'],['wed','수요일 정화명상'],['fri','금요일 평화명상']];
@@ -154,7 +155,9 @@ function renderComments(root){
  root.append(card);
 }
 function cleanHall(){
- hallVersion++;seatSwitching=false;if(seatControls)seatControls.style.display='none';
+ hallVersion++;seatSwitching=false;
+ setSeatControlsVisible(false);seatControls.hidden=true;seatToggle.hidden=true;$('tag').hidden=false;
+ if(document.fullscreenElement===hallView||hallView.classList.contains('expanded-hall'))closeHallFullscreen();
  if(heartbeat)clearInterval(heartbeat);if(liveRefresh)clearInterval(liveRefresh);heartbeat=liveRefresh=0;
  if(channel){client?.removeChannel(channel);channel=null}
  if(currentProgram&&!preview&&client)queuePresence('vf_leave',{p_program:currentProgram.id}).catch(e=>console.warn(e.message));
@@ -205,20 +208,51 @@ function queuePresence(action,args){
  const op=presenceWrite.catch(()=>{}).then(async()=>check(await client.rpc(action,args)));
  presenceWrite=op;return op;
 }
-function syncSeatControls(){
- if(!seatControls){
-  seatControls=node('nav');seatControls.setAttribute('aria-label','명상홀 좌석 변경');
-  Object.assign(seatControls.style,{position:'absolute',top:'52px',left:'8px',display:'none',flexWrap:'wrap',gap:'4px',maxWidth:'min(270px, 49%)',zIndex:'3',padding:'4px',borderRadius:'9px',background:'rgba(22,11,39,.65)'});
-  seatButtons=seatNames.map((name,n)=>{
-   const b=button(name,()=>switchSeat(n),'secondary');
-   Object.assign(b.style,{margin:'0',padding:'6px 8px',fontSize:'11px',whiteSpace:'nowrap'});
-   seatControls.append(b);return b;
-  });stage.append(seatControls);
+function setSeatControlsVisible(visible){
+ if(!visible&&seatControls.contains(document.activeElement))seatToggle.focus({preventScroll:true});
+ seatControls.dataset.visible=String(visible);
+ seatToggle.setAttribute('aria-expanded',String(visible));
+ seatToggle.setAttribute('aria-label',visible?'좌석 선택 숨기기':'좌석 선택 표시');
+ clearTimeout(seatHideTimer);
+ if(visible)seatHideTimer=setTimeout(()=>{
+  if(!seatControls.querySelector(':focus-visible'))setSeatControlsVisible(false);
+ },1800);
+}
+seatToggle.addEventListener('click',()=>setSeatControlsVisible(seatControls.dataset.visible!=='true'));
+hallView.addEventListener('pointermove',()=>{
+ if(seatControls.dataset.visible==='true')setSeatControlsVisible(true);
+});
+seatControls.addEventListener('focusout',()=>{
+ if(seatControls.dataset.visible==='true')setSeatControlsVisible(true);
+});
+async function openHallFullscreen(){
+ setSeatControlsVisible(false);
+ if(hallView.requestFullscreen&&document.fullscreenEnabled){
+  try{await hallView.requestFullscreen();return}catch{}
  }
- seatControls.style.display=mode==='hall'?'flex':'none';
+ hallView.classList.add('expanded-hall');
+ document.body.classList.add('hall-expanded');
+}
+async function closeHallFullscreen(){
+ if(document.fullscreenElement===hallView){
+  try{await document.exitFullscreen()}catch{msg('전체 화면을 닫지 못했습니다.')}
+ }
+ hallView.classList.remove('expanded-hall');
+ document.body.classList.remove('hall-expanded');
+ setSeatControlsVisible(false);
+}
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&hallView.classList.contains('expanded-hall'))closeHallFullscreen();
+});
+function syncSeatControls(){
+ if(!seatButtons.length){
+  seatButtons=seatNames.map((name,n)=>button(name,()=>{setSeatControlsVisible(true);switchSeat(n)},'secondary'));
+  seatControls.append(...seatButtons,button('전체 화면 닫기',closeHallFullscreen,'secondary fullscreen-close'));
+ }
+ const inHall=mode==='hall';
+ seatControls.hidden=!inHall;seatToggle.hidden=!inHall;$('tag').hidden=inHall;
  seatButtons.forEach((b,n)=>{
   b.setAttribute('aria-pressed',String(n===seat));b.disabled=seatSwitching;b.className=n===seat?'':'secondary';
-  b.style.borderColor=n===seat?'#f4d38d':'#6f547c';b.style.fontWeight=n===seat?'700':'400';
  });
 }
 function updateHallSeatView(){
@@ -254,7 +288,7 @@ function hall(){
  const desc=day==='wed'?'세인트 저메인 · 자드키엘 대천사':day==='fri'?'지구의 평화를 위한 명상':displayedHallSettings?.hall.name||'특별명상홀 준비 중';
  const line=node('p',desc+' '),clock=node('span');clock.id='clock';line.append(clock);
  const toggle=button('빛 효과 끄기',()=>{effects=!effects;toggle.textContent=effects?'빛 효과 끄기':'빛 효과 켜기'});
- panel.replaceChildren(node('h1',program?.title||detailTitles[day]),line,toggle,button('전체 화면',()=>stage.requestFullscreen?.().catch(()=>msg('이 기기에서는 전체 화면을 지원하지 않습니다.'))),button('나가기',home,'secondary'));
+ panel.replaceChildren(node('h1',program?.title||detailTitles[day]),line,toggle,button('전체 화면',openHallFullscreen),button('나가기',home,'secondary'));
  if(!preview)startLive();
 }
 async function showPeople(){

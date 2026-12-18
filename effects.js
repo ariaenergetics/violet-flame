@@ -49,7 +49,7 @@ function syncHallView(day){
  if(!rearAudience){
   rearAudience=document.createElement('img');rearAudience.src='images/meditation-rear.png';
   rearAudience.alt='';rearAudience.setAttribute('aria-hidden','true');rearAudience.hidden=true;
-  Object.assign(rearAudience.style,{position:'absolute',inset:'auto 0 0 0',width:'100%',height:'100%',objectFit:'contain',objectPosition:'center bottom',pointerEvents:'none',opacity:'.96'});
+  rearAudience.className='rear-audience';
   stage.insertBefore(rearAudience,cv);
  }
  // Middle seats have a smaller, more distant row of meditators; rear seats
@@ -58,13 +58,25 @@ function syncHallView(day){
  rearAudience.style.transformOrigin='50% 100%';
  rearAudience.style.transform=seat===1?'scale(.64)':'scale(1)';
  rearAudience.style.opacity=seat===1?'.92':'.96';
+ positionRearAudience();
 }
+function artworkBounds(){
+ const width=stage.clientWidth||1400,height=stage.clientHeight||788;
+ const ratio=(photo.naturalWidth&&photo.naturalHeight)?photo.naturalWidth/photo.naturalHeight:16/9;
+ const artWidth=Math.min(width,height*ratio),artHeight=artWidth/ratio;
+ return {width,height,artWidth,artHeight,left:(width-artWidth)/2,top:(height-artHeight)/2};
+}
+function positionRearAudience(){
+ if(!rearAudience||rearAudience.hidden)return;
+ const {left,top,artWidth,artHeight}=artworkBounds();
+ Object.assign(rearAudience.style,{left:left+'px',top:top+'px',width:artWidth+'px',height:artHeight+'px'});
+}
+new ResizeObserver(positionRearAudience).observe(stage);
+photo.addEventListener('load',positionRearAudience);
 // Map image-normalized points through letterboxing and seat zoom into canvas coordinates.
 function artPoint(nx,ny){
- const w=stage.clientWidth||1400,h=stage.clientHeight||788;
- const ratio=(photo.naturalWidth&&photo.naturalHeight)?photo.naturalWidth/photo.naturalHeight:16/9;
- const dw=Math.min(w,h*ratio),dh=dw/ratio;
- const x=((w-dw)/2+nx*dw)/w,y=((h-dh)/2+ny*dh)/h;
+ const {width,height,artWidth,artHeight,left,top}=artworkBounds();
+ const x=(left+nx*artWidth)/width,y=(top+ny*artHeight)/height;
  return [(VIEW_ORIGIN[0]+(x-VIEW_ORIGIN[0])*hallZoom)*1400,(VIEW_ORIGIN[1]+(y-VIEW_ORIGIN[1])*hallZoom)*788];
 }
 function specialSources(setting){

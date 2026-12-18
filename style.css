@@ -163,3 +163,68 @@ button.danger{color:#ffd6dc;background:#582733;border-color:#a8606e}button.dange
 }
 .meditation-site:is(.preview-mode,:has(#stage[hidden])) :is(#message,#auth-status){color:var(--violet-accent)}
 .meditation-site:is(.preview-mode,:has(#stage[hidden])) .auth-switch{border-color:var(--violet-border)}
+
+#hall-view{--hall-background:var(--violet-deep)}
+.meditation-site.preview-mode #hall-view{--hall-background:var(--violet-background)}
+#stage .rear-audience{
+ position:absolute;
+ object-fit:contain;
+ object-position:center bottom;
+ pointer-events:none;
+}
+#stage #seat-toggle{
+ position:absolute;
+ inset:0;
+ z-index:2;
+ width:100%;
+ height:100%;
+ margin:0;
+ padding:0;
+ border:0;
+ border-radius:0;
+ background:transparent;
+}
+#stage #seat-toggle:focus-visible{outline:2px solid #f4d38d;outline-offset:-4px}
+#stage #people{z-index:3}
+#seat-controls{
+ display:flex;
+ justify-content:center;
+ flex-wrap:wrap;
+ gap:6px;
+ padding:8px 4px 0;
+}
+#seat-controls[data-visible="false"]{
+ visibility:hidden;
+ pointer-events:none;
+}
+#seat-controls button{
+ min-height:36px;
+ margin:0;
+ padding:6px 10px;
+ font-size:13px;
+ white-space:nowrap;
+}
+#seat-controls button[aria-pressed="true"]{font-weight:700;border-color:#f4d38d}
+#seat-controls .fullscreen-close{display:none}
+#hall-view:is(:fullscreen,.expanded-hall){
+ display:flex;
+ flex-direction:column;
+ align-items:center;
+ justify-content:center;
+ justify-content:safe center;
+ width:100%;
+ height:100%;
+ padding:8px max(8px,env(safe-area-inset-right)) 8px max(8px,env(safe-area-inset-left));
+ overflow:auto;
+ overscroll-behavior:contain;
+ background:var(--hall-background);
+}
+#hall-view:fullscreen::backdrop{background:var(--hall-background)}
+#hall-view.expanded-hall{position:fixed;inset:0;z-index:20;height:100dvh}
+body.hall-expanded{overflow:hidden}
+#hall-view:is(:fullscreen,.expanded-hall) #stage{
+ flex:none;
+ width:min(100%,calc(max(0px,100dvh - 84px) * 16 / 9));
+}
+#hall-view:is(:fullscreen,.expanded-hall) #seat-controls{flex:none}
+#hall-view:is(:fullscreen,.expanded-hall) .fullscreen-close{display:inline-block}

@@ -1,14 +1,18 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>매주 단체명상 (월,수,금) | 바이올렛불꽃 명상센터</title><meta name="theme-color" content="#f1eaf8"><link rel="stylesheet" href="style.css?v=20261219-weekly-banner">
+<title>매주 단체명상 (월,수,금) | 바이올렛불꽃 명상센터</title><meta name="theme-color" content="#f1eaf8"><link rel="stylesheet" href="style.css?v=20261219-seats">
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="config.js"></script><script defer src="halls.js"></script><script defer src="main.js?v=20261219-preview"></script><script defer src="effects.js"></script><script defer src="visit.js"></script></head>
+<script defer src="config.js"></script><script defer src="halls.js"></script><script defer src="main.js?v=20261219-seats"></script><script defer src="effects.js?v=20261219-seats"></script><script defer src="visit.js"></script></head>
 <body class="meditation-site"><header><a class="brand" href="index.html">바이올렛불꽃 <small>명상센터</small></a><div class="member" id="member"></div></header>
 <main><section id="landing" aria-labelledby="site-title"><div class="hero">
 <img class="hero-art" src="images/weekly-meditation-banner.webp" alt="" fetchpriority="high">
 <h1 id="site-title">매주 단체명상 <span class="hero-days">(월,수,금)</span></h1>
 </div><div id="day-cards"></div></section>
-<div id="stage" hidden><img id="photo" src="images/center-4.jpg" alt="바이올렛 불꽃 명상센터"><canvas id="fx"></canvas><div id="tag">바이올렛 불꽃</div><div id="people" hidden></div><div id="welcome">신성한 빛의 공간에 오신 것을 환영합니다</div></div>
+<div id="hall-view">
+<div id="stage" hidden><img id="photo" src="images/center-4.jpg" alt="바이올렛 불꽃 명상센터"><canvas id="fx"></canvas><div id="tag">바이올렛 불꽃</div><div id="people" hidden></div><div id="welcome">신성한 빛의 공간에 오신 것을 환영합니다</div>
+<button id="seat-toggle" type="button" aria-label="좌석 선택 표시" aria-controls="seat-controls" aria-expanded="false" hidden></button></div>
+<nav id="seat-controls" aria-label="명상홀 좌석 변경" data-visible="false" hidden></nav>
+</div>
 <section id="panel" aria-live="polite" hidden></section><div id="message" role="status"></div><section id="community"></section></main>
 <dialog id="auth-dialog" aria-labelledby="auth-title"><div class="auth-heading"><h2 id="auth-title"></h2><button id="auth-close" class="secondary" type="button" aria-label="닫기">×</button></div><form id="auth-form"></form><p id="auth-status" role="status"></p></dialog>
 <footer><span>바이올렛 불꽃 명상센터</span><span>빛 · 사랑 · 평화</span></footer></body></html>
