@@ -32,7 +32,7 @@ const HALL_ANCHORS={
 };
 
 const VIEW_ORIGIN=[.5,.40];
-let hallViewKey='',hallZoom=1,rearAudience=null;
+let hallViewKey='',hallZoom=1,rearAudience=null,mondayAudience=[];
 const landscapeHall=window.matchMedia('(orientation:landscape)');
 function fillsHallScreen(){return landscapeHall.matches&&(document.fullscreenElement===hallView||hallView.classList.contains('expanded-hall'));}
 function syncHallView(day){
@@ -42,6 +42,7 @@ function syncHallView(day){
  if(!day){
   hallZoom=1;photo.style.removeProperty('transform');photo.style.removeProperty('transform-origin');photo.style.removeProperty('transition');
   if(rearAudience)rearAudience.hidden=true;
+  mondayAudience.forEach(img=>img.hidden=true);
   return;
  }
  // Forward seats frame the being closer. Rear seats retain the full artwork.
@@ -56,10 +57,18 @@ function syncHallView(day){
  }
  // Middle seats have a smaller, more distant row of meditators; rear seats
  // have the full foreground row. Front seats remain unobstructed.
- rearAudience.hidden=seat===0||day==='wed';
+ rearAudience.hidden=seat===0||day==='wed'||day==='mon';
  rearAudience.style.transformOrigin='50% 100%';
  rearAudience.style.transform=seat===1?'scale(.64)':'scale(1)';
  rearAudience.style.opacity=seat===1?'.92':'.96';
+ if(day==='mon'&&seat!==0&&!mondayAudience.length){
+  mondayAudience=['left','right'].map(side=>{
+   const img=document.createElement('img');img.src='images/monday-audience-v1.webp';img.alt='';img.setAttribute('aria-hidden','true');img.className='rear-audience';
+   img.style.clipPath=side==='left'?'inset(0 50% 0 0)':'inset(0 0 0 50%)';
+   stage.insertBefore(img,cv);return img;
+  });
+ }
+ mondayAudience.forEach(img=>img.hidden=day!=='mon'||seat===0);
  positionRearAudience();
 }
 function artworkBounds(){
@@ -73,10 +82,25 @@ function audienceBounds(){
  if(fillsHallScreen())bounds.top=bounds.height-bounds.artHeight;
  return bounds;
 }
+function mondayAudienceGeometry(){
+ const b=artworkBounds(),left=Math.max(0,b.left),right=Math.min(b.width,b.left+b.artWidth),bottom=Math.min(b.height,b.top+b.artHeight);
+ const scale=seat===1?.57:.49,ratio=1672/941;
+ const width=Math.min((right-left)*scale,b.artHeight*ratio*scale),height=width/ratio;
+ return {left,right,bottom,width,height,stageWidth:b.width,stageHeight:b.height};
+}
+function mondayAudiencePoint(nx,ny){
+ const b=mondayAudienceGeometry(),x=(nx<.5?b.left:b.right-b.width)+nx*b.width,y=b.bottom-b.height+ny*b.height;
+ return [x/b.stageWidth*1400,y/b.stageHeight*788];
+}
 function positionRearAudience(){
- if(!rearAudience||rearAudience.hidden)return;
- const {left,top,artWidth,artHeight}=audienceBounds();
- Object.assign(rearAudience.style,{left:left+'px',top:top+'px',width:artWidth+'px',height:artHeight+'px'});
+ if(rearAudience&&!rearAudience.hidden){
+  const {left,top,artWidth,artHeight}=audienceBounds();
+  Object.assign(rearAudience.style,{left:left+'px',top:top+'px',width:artWidth+'px',height:artHeight+'px'});
+ }
+ if(mondayAudience.length&&!mondayAudience[0].hidden){
+  const b=mondayAudienceGeometry();
+  mondayAudience.forEach((img,i)=>Object.assign(img.style,{left:(i?b.right-b.width:b.left)+'px',top:(b.bottom-b.height)+'px',width:b.width+'px',height:b.height+'px'}));
+ }
 }
 new ResizeObserver(positionRearAudience).observe(stage);
 photo.addEventListener('load',positionRearAudience);
@@ -237,11 +261,9 @@ function drawSpecial(t,setting){
   }
  });
  if(setting.surround==='없음')return;
- const participants=seat===0?[[.12,.94],[.88,.94]]:seat===2?[[.12,.84],[.24,.89],[.37,.86],[.50,.89],[.63,.86],[.77,.89],[.88,.84]]:[[.257,.898],[.334,.930],[.417,.910],[.5,.930],[.583,.910],[.673,.930],[.743,.898]];
+ const participants=seat===0?[[.12,.94],[.88,.94]]:[[.12,.79],[.23,.75],[.31,.72],[.69,.72],[.77,.75],[.88,.79]];
  participants.forEach(([nx,ny],j)=>{
-  const bounds=audienceBounds();
-  const x=seat===0?nx*1400:(bounds.left+nx*bounds.artWidth)/bounds.width*1400;
-  const y=seat===0?ny*788:(bounds.top+ny*bounds.artHeight)/bounds.height*788;
+  const [x,y]=seat===0?[nx*1400,ny*788]:mondayAudiencePoint(nx,ny);
   const c=colors[j%colors.length],r=70+10*Math.sin(t*1.5+j);
   if(setting.surround==='빛의 구체'){glow(x,y-55,r,c,.35*intensity);ctx.beginPath();ctx.arc(x,y-55,r*.7,0,2*Math.PI);ctx.strokeStyle='rgba('+c+','+(.26*intensity)+')';ctx.lineWidth=2;ctx.stroke()}
   else if(setting.surround==='신성기하학'){
