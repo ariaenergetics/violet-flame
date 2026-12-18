@@ -43,7 +43,7 @@ function syncHallView(day){
   return;
  }
  // Forward seats frame the being closer. Rear seats retain the full artwork.
- hallZoom=(day==='wed'?[1.06,1.15,1]:day==='fri'?[1.25,1.12,1]:[1.38,1.16,1])[seat]||1;
+ hallZoom=(day==='wed'?[1.06,1.15,1]:day==='fri'?[1.25,1.12,1]:[1.48,1.15,1])[seat]||1;
  photo.style.transformOrigin='50% 40%';photo.style.transition='none';photo.style.transform='scale('+hallZoom+')';
  // Wednesday's original rear artwork already includes seated meditators.
  if(!rearAudience){
@@ -52,7 +52,12 @@ function syncHallView(day){
   Object.assign(rearAudience.style,{position:'absolute',inset:'auto 0 0 0',width:'100%',height:'100%',objectFit:'contain',objectPosition:'center bottom',pointerEvents:'none',opacity:'.96'});
   stage.insertBefore(rearAudience,cv);
  }
- rearAudience.hidden=seat!==2||day==='wed';
+ // Middle seats have a smaller, more distant row of meditators; rear seats
+ // have the full foreground row. Front seats remain unobstructed.
+ rearAudience.hidden=seat===0||day==='wed';
+ rearAudience.style.transformOrigin='50% 100%';
+ rearAudience.style.transform=seat===1?'scale(.64)':'scale(1)';
+ rearAudience.style.opacity=seat===1?'.92':'.96';
 }
 // Map image-normalized points through letterboxing and seat zoom into canvas coordinates.
 function artPoint(nx,ny){
@@ -140,7 +145,7 @@ function drawSpecial(t,setting){
   }
  });
  if(setting.surround==='없음')return;
- const participants=seat===0?[[.12,.94],[.88,.94]]:seat===2?[[.12,.84],[.24,.89],[.37,.86],[.50,.89],[.63,.86],[.77,.89],[.88,.84]]:[[.13,.88],[.29,.95],[.71,.95],[.87,.88]];
+ const participants=seat===0?[[.12,.94],[.88,.94]]:seat===2?[[.12,.84],[.24,.89],[.37,.86],[.50,.89],[.63,.86],[.77,.89],[.88,.84]]:[[.257,.898],[.334,.930],[.417,.910],[.5,.930],[.583,.910],[.673,.930],[.743,.898]];
  participants.forEach(([nx,ny],j)=>{
   const x=nx*1400,y=ny*788,c=colors[j%colors.length],r=70+10*Math.sin(t*1.5+j);
   if(setting.surround==='빛의 구체'){glow(x,y-55,r,c,.35*intensity);ctx.beginPath();ctx.arc(x,y-55,r*.7,0,2*Math.PI);ctx.strokeStyle='rgba('+c+','+(.26*intensity)+')';ctx.lineWidth=2;ctx.stroke()}
