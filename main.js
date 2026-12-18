@@ -127,7 +127,7 @@ function renderCommunity(){
  // followed by the session information, entry controls and existing comments.
  if(mode!=='home'||landing){root.hidden=true;return}root.hidden=false;
  root.style.gridTemplateColumns='minmax(0,1fr)';root.style.maxWidth='960px';root.style.marginInline='auto';
- const prog=node('div',undefined,'box');prog.style.textAlign='center';
+ const prog=node('div',undefined,'box session-details');prog.style.textAlign='center';
  const p=nextForDay(selectedDay),day=p?getDay(p):selectedDay;
  const pic=node('img');pic.src=day==='mon'?(hallSettings(p)?.hall.image||cardInfo.mon.img):cardInfo[day].img;
  pic.alt=day==='mon'?(hallSettings(p)?.hall.name||'월요일 특별명상')+' 명상홀':detailTitles[day];

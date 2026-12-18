@@ -97,8 +97,15 @@ button.danger{color:#ffd6dc;background:#582733;border-color:#a8606e}button.dange
 }
 .meditation-site .day-card .card-copy{background:var(--violet-surface)}
 .meditation-site .card-copy h2{color:var(--violet-text)}
-.meditation-site .card-copy :is(p,.door-time,.countdown){color:var(--violet-muted)}
-.meditation-site .card-copy :is(.card-day,.session-title){color:var(--violet-accent)}
+.meditation-site .card-copy .card-day{color:var(--violet-accent)}
+.meditation-site :is(.card-copy,.session-details) > p{
+ color:var(--violet-text);
+ font-weight:700;
+}
+.meditation-site :is(.card-copy,.session-details) > .countdown{
+ color:#000;
+ font-weight:700;
+}
 .meditation-site .card-action,
 .meditation-site:has(#stage[hidden]) button:not(.day-card,.secondary,.nickname-button){
  background:var(--violet-accent);
