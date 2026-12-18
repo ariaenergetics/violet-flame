@@ -12,13 +12,13 @@ function check(result){if(result.error)throw Error(result.error.message);return 
 function renderMember(){
  const root=$('member');root.replaceChildren();
  if(profile){root.append(node('span',profile.nickname+'님'),button('회원 정보',()=>msg('이 브라우저에서 회원 정보가 유지됩니다. 브라우저 데이터를 지우거나 기기를 변경하면 닉네임 계정을 복구할 수 없습니다.'),'secondary'));return}
- const input=node('input');input.placeholder='닉네임 (2~24자)';input.maxLength=24;input.setAttribute('aria-label','닉네임');
- const b=button('간편 가입',async()=>{const n=input.value.trim();if(n.length<2||n.length>24)return msg('닉네임은 2~24자로 입력해 주세요.');b.disabled=true;try{
+ const input=node('input');input.placeholder='닉네임 입력 (2~24자)';input.maxLength=24;input.setAttribute('aria-label','닉네임');
+ const b=button('간편가입 / 로그인',async()=>{const n=input.value.trim();if(n.length<2||n.length>24)return msg('닉네임은 2~24자로 입력해 주세요.');b.disabled=true;try{
  if(!client)throw Error('서버 연결을 확인해 주세요.');
  if(!user){const data=check(await client.auth.signInAnonymously());user=data.user}
  check(await client.rpc('vf_register',{p_nickname:n}));await loadProfile();await loadCommunity();msg('가입이 완료되었습니다. 다음 방문부터 자동 로그인됩니다.');
  }catch(e){msg(e.message.includes('vf_nickname_unique')?'이미 사용 중인 닉네임입니다. 다른 닉네임을 입력해 주세요.':'가입 오류: '+e.message)}finally{b.disabled=false}});
- root.append(input,b);
+ b.title='처음에는 닉네임으로 가입하고 이후 같은 브라우저에서 자동 로그인됩니다.';root.append(input,b);
 }
 async function loadProfile(){
  profile=null;
