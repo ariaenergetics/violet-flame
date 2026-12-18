@@ -116,6 +116,78 @@ function flowRay(x,y,ex,ey,c,a,t,i){
  const u=(t*.42+i*.19)%1,px=(1-u)*(1-u)*x+2*(1-u)*u*midx+u*u*ex,py=(1-u)*(1-u)*y+2*(1-u)*u*midy+u*u*ey;
  glow(px,py,15+16*Math.sin(Math.PI*u),c,a*.8);
 }
+// Wednesday's two paintings have different brazier sizes and lip heights.
+// Paint the moving fire in artwork space so the flame stays seated in the bowl
+// when changing seats, rotating a phone or entering full screen.
+const WED_FIRE={front:{x:.498,y:.499,w:.205,h:.38},rear:{x:.500,y:.477,w:.175,h:.36}};
+const fireMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+let wedFireCanvas=null,wedFireContext=null,wedFireFrame=null,wedFireTime=-Infinity;
+const fireClamp=v=>Math.max(0,Math.min(1,v));
+const fireSmooth=v=>{v=fireClamp(v);return v*v*(3-2*v)};
+function drawWednesdayFire(t){
+ const a=seat===0?WED_FIRE.front:WED_FIRE.rear;
+ const [x,y]=artPoint(a.x,a.y),[left,top]=artPoint(a.x-a.w/2,a.y-a.h),[right]=artPoint(a.x+a.w/2,a.y);
+ const width=right-left,height=y-top;
+ if(width<=0||height<=0)return;
+ if(!wedFireCanvas){
+  wedFireCanvas=document.createElement('canvas');wedFireCanvas.width=104;wedFireCanvas.height=176;
+  wedFireContext=wedFireCanvas.getContext('2d');
+  if(!wedFireContext){wedFireCanvas=null;return;}
+  wedFireFrame=wedFireContext.createImageData(104,176);
+ }
+ // A gently turbulent flame with independent tongues, rising folds and a
+ // white-violet core. Generate only at ~30fps, then smoothly scale to the art.
+ const time=fireMotion.matches?2:t;
+ if(Math.abs(time-wedFireTime)>=.032){
+  wedFireTime=time;
+  const W=104,H=176,d=wedFireFrame.data;
+  const tongues=[
+   [0,.90,.29,0,0],[-.24,.70,.26,-.19,1.8],[.24,.74,.25,.17,3.3],
+   [-.43,.42,.19,-.09,5.1],[.42,.46,.18,.09,7.2]
+  ];
+  for(let iy=0;iy<H;iy++){
+   const v=1-iy/(H-1);
+   const fields=tongues.map(([base,crown,breadth,fan,phase])=>{
+    const h=crown+.10*Math.sin(time*4.5+phase)+.065*Math.cos(time*7.3+phase*1.7);
+    const u=v/h, taper=Math.pow(Math.max(0,1-u),.63);
+    const center=base+fan*v+v*(.20*Math.sin(v*11-time*5.3+phase)+.075*Math.cos(v*24-time*8+phase));
+    return [center,.014+breadth*taper,(h-v)*15];
+   });
+   const drift=v*.045*Math.sin(v*43-time*10);
+   const rise=Math.sin(v*34-time*12);
+   for(let ix=0;ix<W;ix++){
+    const q=ix/(W-1)*2-1;
+    const ripple=Math.sin(q*15+v*22-time*7+rise*.95);
+    const warp=drift+ripple*(.014+v*.042);
+    let body=-1;
+    for(const [center,breadth,tip] of fields)body=Math.max(body,Math.min(tip,1-Math.abs((q-center+warp)/breadth)));
+    const fold=ripple*(.06+.13*v);
+    const edge=fireSmooth((body+fold+.10)*2.4)*fireSmooth(v*36);
+    const hot=fireSmooth((body+fold-.20)*1.65)*(1-.48*v);
+    const heat=fireClamp(hot*(.77+.16*rise+.15*ripple));
+    const p=(iy*W+ix)*4;
+    d[p]=112+143*heat+33*edge;
+    d[p+1]=27+213*heat;
+    d[p+2]=220+35*heat;
+    d[p+3]=edge*(171+80*hot)*(.94-.18*v);
+   }
+  }
+  wedFireContext.putImageData(wedFireFrame,0,0);
+ }
+ ctx.save();
+ // Soft violet radiance at the bowl, with upward wisps and escaping sparks.
+ glow(x,y-height*.18,width*.45,'223,95,255',.18+.045*Math.sin(time*4));
+ ctx.drawImage(wedFireCanvas,left,top,width,height);
+ for(let i=0;i<19;i++){
+  const u=(time*(.21+(i%4)*.075)+i*.381966)%1;
+  const dx=Math.sin(i*8.7+u*4+time*.9)*width*(.10+.27*u);
+  const px=x+dx,py=y-height*(.10+.94*u);
+  const alpha=Math.sin(Math.PI*u)*(.55+.15*Math.sin(i*2+time*4));
+  glow(px,py,Math.max(2,width*(.012+.012*(1-u))),i%3?'213,113,255':'255,236,255',alpha);
+ }
+ ctx.restore();
+}
+
 function drawWednesday(t){
  const sources=seat===0?[[.30,.41],[.71,.41]]:[[.350,.449],[.690,.445]];
  sources.forEach(([x,y],j)=>{
@@ -127,13 +199,14 @@ function drawWednesday(t){
   }
  });
  const pts=seat===0?[[.12,.97],[.88,.97]]:[[.06,.87],[.21,.82],[.31,.74],[.66,.76],[.83,.87],[.94,.81]];
- pts.push([.5,.57]);pts.forEach(([x,y],k)=>{
+ pts.forEach(([x,y])=>{
   [x,y]=artPoint(x,y);
   for(let i=0;i<24;i++){
-   const u=(t*.7+i/24)%1,dx=Math.sin(i*4+t*2+u*7)*(25+25*(1-u)),dy=-u*(k===pts.length-1?270:155);
+   const u=(t*.7+i/24)%1,dx=Math.sin(i*4+t*2+u*7)*(25+25*(1-u)),dy=-u*155;
    glow(x+dx,y+dy,24*(1-u)+9,i%2?'183,64,255':'238,133,255',.48*(1-u));
   }
  });
+ drawWednesdayFire(t);
 }
 function drawPeace(t){
  const [x,y]=artPoint(.5,.5),c='255,224,150';glow(x,y,320,'112,166,255',.19);
