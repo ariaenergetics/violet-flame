@@ -4,42 +4,116 @@ cv.width=1400;cv.height=788;
 const images=Array.from({length:5},(_,i)=>'images/center-'+i+'.jpg');
 let mode='home',preview=true,seat=0,start=0,effects=true,transition=0,currentProgram=null;
 let client=null,user=null,profile=null,programs=[],notices=[],applications=[],comments=[],channel=null,heartbeat=0,liveRefresh=0,joining=false;
-let selectedDay='mon',previewDay='wed';
-const scheduleTabs=[['mon','월요일 특별명상'],['wed','수요일 정화명상'],['fri','금요일 평화명상']];
+let selectedDay='fri',previewDay='wed',landing=true,staffAllowed=false,needsPassword=false,loadingPrograms=true,cardScheduleKey='';
+const scheduleTabs=[['fri','금요일 평화명상'],['mon','월요일 특별명상'],['wed','수요일 정화명상']];
+const cardInfo={fri:{day:'FRIDAY · 금요일',title:'지구 평화명상',img:'images/friday-card.jpg'},mon:{day:'MONDAY · 월요일',title:'특별 단체 세션',img:'images/monday-card.jpg'},wed:{day:'WEDNESDAY · 수요일',title:'바이올렛 불꽃 카르마 정화명상',img:'images/center-3.jpg'}};
 const labels=Object.fromEntries(scheduleTabs);
-const detailTitles={mon:'관리자 지정 특별세션',wed:'바이올렛불꽃 정화세션',fri:'지구평화의 밤'};
+const detailTitles={mon:'관리자 지정 특별세션',wed:'바이올렛 불꽃 카르마 정화명상',fri:'지구 평화명상'};
 function getDay(p){if(p?.weekly_slot)return p.weekly_slot;const day=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',weekday:'short'}).format(new Date(p.starts_at));return ({Mon:'mon',Wed:'wed',Fri:'fri'})[day]||'other'}
 function nicknameLink(n,extra=''){if(profile?.nickname===n)return node('span',n+extra);const a=node('a',n+extra,'nickname-link');a.href='mail.html?to='+encodeURIComponent(n);a.target='_blank';a.rel='noopener';a.title=n+'님에게 쪽지 보내기';return a}
-function filteredPrograms(){return programs.filter(p=>getDay(p)===selectedDay)}
-function renderTabs(){const root=$('weekly-tabs');root.replaceChildren();for(const [day,label] of scheduleTabs){const b=button(label,()=>{selectedDay=day;msg();home();$('panel').scrollIntoView({behavior:'smooth',block:'center'})},day===selectedDay?'selected-tab':'secondary');b.setAttribute('aria-pressed',String(day===selectedDay));root.append(b)}}
+function nextForDay(day){return programs.filter(p=>getDay(p)===day&&Date.parse(p.ends_at)>Date.now()).sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at))[0]}
+function filteredPrograms(){const p=nextForDay(selectedDay);return p?[p]:[]}
+function duration(ms){const sec=Math.max(0,Math.ceil(ms/1000)),d=Math.floor(sec/86400),h=Math.floor(sec%86400/3600),m=Math.floor(sec%3600/60),t=sec%60;return (d?d+'일 ':'')+String(h).padStart(2,'0')+'시간 '+String(m).padStart(2,'0')+'분 '+String(t).padStart(2,'0')+'초'}
+function countdown(p){if(!p)return loadingPrograms?'일정을 확인하는 중입니다.':'다음 일정 준비 중';const now=Date.now(),door=Date.parse(p.doors_at),begin=Date.parse(p.starts_at),end=Date.parse(p.ends_at);if(now<door)return '입장까지 '+duration(door-now);if(now<begin)return '입장 가능 · 시작까지 '+duration(begin-now);if(now<end)return '명상 진행 중 · 종료까지 '+duration(end-now);return '명상 종료';}
+function updateCountdowns(){if(mode==='home'&&landing&&scheduleTabs.map(([day])=>nextForDay(day)?.id||'').join('|')!==cardScheduleKey)renderCards();for(const [day] of scheduleTabs){const e=$('count-'+day);if(e)e.textContent=countdown(nextForDay(day))}const d=$('detail-countdown');if(d)d.textContent=countdown(nextForDay(selectedDay))}
+function renderCards(){
+ const root=$('day-cards');root.replaceChildren();cardScheduleKey=scheduleTabs.map(([day])=>nextForDay(day)?.id||'').join('|');
+ for(const [day,label] of scheduleTabs){
+  const c=cardInfo[day],p=nextForDay(day),card=button('',()=>showDay(day),'day-card card-'+day);
+  const img=node('img');img.src=c.img;img.alt='';img.decoding='async';
+  const body=node('div',undefined,'card-copy'),labelEl=node('span',c.day,'card-day'),title=node('h2',c.title);
+  body.append(labelEl,title);
+  if(day==='mon')body.append(node('p',p?.title||'세션 설정 진행 중입니다.','session-title'));
+  body.append(node('p',p?fmt(p.starts_at)+' ~ 21:30 · 한국 시간':'매주 '+(day==='fri'?'금요일':day==='mon'?'월요일':'수요일')+' 21:00~21:30','card-time'),node('p','입장 시작 20:40','door-time'));
+  const count=node('div',countdown(p),'countdown');count.id='count-'+day;
+  body.append(count,node('span',day==='mon'?'세션 안내  →':'명상홀 입장  →','card-action'));card.append(img,body);root.append(card);
+ }
+}
+function showDay(day){
+ selectedDay=day;landing=false;mode='home';preview=true;msg();$('landing').hidden=true;stage.hidden=false;panel.hidden=false;photo.src=images[0];$('tag').textContent=labels[day];$('people').hidden=true;renderDetail();renderCommunity();
+ const p=nextForDay(day);if(p&&profile&&registered(p.id)&&Date.now()>=Date.parse(p.doors_at)&&Date.now()<Date.parse(p.ends_at))admit(p);else window.scrollTo({top:0,behavior:'smooth'});
+}
+function renderDetail(){
+ const p=nextForDay(selectedDay);const count=node('p',countdown(p),'countdown');count.id='detail-countdown';
+ panel.replaceChildren(node('h1',labels[selectedDay]),node('p',p?.title||detailTitles[selectedDay]),node('p',p?fmt(p.starts_at)+' ~ 21:30 · 정식 입장 20:40부터':'매주 21:00–21:30 · 정식 입장 20:40부터'),count,
+ button('미리 둘러보기',()=>{previewDay=selectedDay;lobby(true)}),button('정식 입장',()=>{const next=nextForDay(selectedDay);if(!next)return msg('예정된 프로그램이 없습니다.');admit(next)}),button('전체 명상 보기',home,'secondary'));
+}
 
 const fmt=t=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t));
 function node(type,text,cls){const e=document.createElement(type);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
 function button(text,fn,cls){const b=node('button',text,cls);b.type='button';b.addEventListener('click',fn);return b}
 function msg(text=''){$('message').textContent=text}
 function check(result){if(result.error)throw Error(result.error.message);return result.data}
+async function callMember(action,payload={},token){
+ const r=await fetch('/api/member',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify({action,...payload})});
+ let data;try{data=await r.json()}catch{throw Error('회원 인증 서버가 아직 배포되지 않았습니다.')}
+ if(!r.ok)throw Error(data.error||'다시 시도해 주세요.');return data;
+}
+function openAuth(kind){
+ const dialog=$('auth-dialog'),form=$('auth-form'),title=$('auth-title'),status=$('auth-status');
+ form.replaceChildren();status.textContent='';title.textContent=kind==='register'?'간편가입':kind==='upgrade'?'비밀번호 설정':'로그인';
+ let checked='',busy=false,checkBtn;
+ const nick=node('input');nick.name='nickname';nick.placeholder='닉네임';nick.autocomplete='username';nick.maxLength=24;nick.minLength=2;nick.required=true;nick.id='auth-nickname';
+ const pass=node('input');pass.type='password';pass.name='password';pass.id='auth-password';pass.placeholder=kind==='login'?'비밀번호':'비밀번호 (최소 8자)';pass.autocomplete=kind==='login'?'current-password':'new-password';pass.required=true;
+ const confirmPass=node('input');confirmPass.id='auth-confirm';confirmPass.type='password';confirmPass.placeholder='비밀번호 다시 입력';confirmPass.autocomplete='new-password';confirmPass.required=true;
+ function field(text,input){const l=node('label',text);l.htmlFor=input.id;form.append(l,input)}
+ if(kind!=='upgrade'){
+  field('닉네임',nick);
+  if(kind==='register'){
+   checkBtn=button('닉네임 중복 확인',async()=>{
+    if(busy)return;const n=nick.value.trim();if(n.length<2||n.length>24){status.textContent='닉네임은 2~24자로 입력하세요.';return}
+    busy=true;checkBtn.disabled=true;submit.disabled=true;status.textContent='중복 확인 중…';
+    try{const d=await callMember('available',{nickname:n});if(nick.value.trim()!==n){checked='';status.textContent='닉네임을 다시 확인해 주세요.'}else{checked=d.available?n:'';status.textContent=d.available?'사용 가능한 닉네임입니다.':'이미 사용 중인 닉네임입니다.';if(d.available)pass.focus()}}
+    catch(e){checked='';status.textContent=e.message}finally{busy=false;checkBtn.disabled=false;submit.disabled=checked!==nick.value.trim()||!checked}
+   },'secondary');
+   form.append(checkBtn);nick.addEventListener('input',()=>{checked='';status.textContent='';submit.disabled=true})
+  }
+ }else form.append(node('p',profile.nickname+'님, 기존 계정을 유지하면서 비밀번호를 설정합니다.'));
+ field('비밀번호',pass);if(kind!=='login')field('비밀번호 확인',confirmPass);
+ const submit=node('button',kind==='register'?'가입하기':kind==='upgrade'?'비밀번호 저장':'로그인');submit.type='submit';submit.disabled=kind==='register';form.append(submit);
+ form.onsubmit=async e=>{
+  e.preventDefault();if(busy)return;const name=nick.value.trim();
+  if(kind==='register'&&(!checked||checked!==name)){status.textContent='닉네임 중복 확인을 먼저 해주세요.';return}
+  if(kind!=='login'&&(pass.value.length<8||new TextEncoder().encode(pass.value).length>72)){status.textContent='비밀번호는 최소 8자, 최대 72바이트입니다.';return}
+  if(kind!=='login'&&pass.value!==confirmPass.value){status.textContent='비밀번호가 일치하지 않습니다.';return}
+  busy=true;submit.disabled=true;if(checkBtn)checkBtn.disabled=true;$('auth-close').disabled=true;status.textContent='처리 중…';
+  try{
+   if(!client)throw Error('서버에 연결되지 않았습니다.');
+   const token=kind==='upgrade'?check(await client.auth.getSession()).session?.access_token:null;
+   const data=await callMember(kind,{nickname:name,password:pass.value},token);
+   if(!data.session){status.textContent='비밀번호 저장 완료. 닉네임과 비밀번호로 로그인해 주세요.'; if(kind==='upgrade')await loadProfile();dialog.close();openAuth('login');$('auth-status').textContent='저장되었습니다. 다시 로그인해 주세요.';return}
+   user=check(await client.auth.setSession(data.session)).user;await loadProfile();await loadCommunity();dialog.close();msg(kind==='register'?'가입이 완료되었습니다.':kind==='upgrade'?'비밀번호 설정 완료.':'로그인되었습니다.');
+  }catch(e){status.textContent=e.message}
+  finally{busy=false;submit.disabled=kind==='register'&&(!checked||checked!==nick.value.trim());if(checkBtn)checkBtn.disabled=false;$('auth-close').disabled=false}
+ };
+ $('auth-close').onclick=()=>{if(!busy)dialog.close()};dialog.oncancel=e=>{if(busy)e.preventDefault()};dialog.onclose=()=>{pass.value='';confirmPass.value=''};
+ if(!dialog.open)dialog.showModal();(kind==='upgrade'?pass:nick).focus();
+}
 function renderMember(){
  const root=$('member');root.replaceChildren();
- if(profile){root.append(node('span',profile.nickname+'님'),button('쪽지함',()=>location.href='mail.html','secondary'),button('회원 정보',()=>msg('이 브라우저에서 회원 정보가 유지됩니다. 브라우저 데이터를 지우거나 기기를 변경하면 닉네임 계정을 복구할 수 없습니다.'),'secondary'));if(profile.role==='staff')root.append(button('관리자',()=>location.href='admin.html?mode=staff'));return}
- const input=node('input');input.placeholder='닉네임 입력 (2~24자)';input.maxLength=24;input.setAttribute('aria-label','닉네임');
- const b=button('간편가입 / 로그인',async()=>{const n=input.value.trim();if(n.length<2||n.length>24)return msg('닉네임은 2~24자로 입력해 주세요.');b.disabled=true;try{
- if(!client)throw Error('서버 연결을 확인해 주세요.');
- if(!user){const data=check(await client.auth.signInAnonymously());user=data.user}
- check(await client.rpc('vf_register',{p_nickname:n}));await loadProfile();await loadCommunity();msg('가입이 완료되었습니다. 다음 방문부터 자동 로그인됩니다.');
- }catch(e){msg(e.message.includes('vf_nickname_unique')?'이미 사용 중인 닉네임입니다. 다른 닉네임을 입력해 주세요.':'가입 오류: '+e.message)}finally{b.disabled=false}});
- b.title='처음에는 닉네임으로 가입하고 이후 같은 브라우저에서 자동 로그인됩니다.';root.append(input,b);
+ if(profile){
+  root.append(node('span',profile.nickname+'님'),button('쪽지함',()=>location.href='mail.html','secondary'),button('내 공간',()=>msg('내 닉네임: '+profile.nickname+' · '+(needsPassword?'기존 회원은 비밀번호를 설정해 주세요.':'닉네임과 비밀번호로 다시 로그인할 수 있습니다. 비밀번호를 안전하게 보관해 주세요.')),'secondary'));
+  if(needsPassword){root.append(button('비밀번호 설정',()=>openAuth('upgrade')))}
+  else root.append(button('로그아웃',async()=>{try{home();check(await client.auth.signOut({scope:'local'}));user=profile=null;staffAllowed=false;needsPassword=false;renderMember();await loadCommunity();msg('로그아웃했습니다.')}catch(e){msg(e.message)}},'secondary'));
+  if(staffAllowed)root.append(button('관리자',()=>location.href='admin.html?mode=staff'));return
+ }
+ root.append(button('간편가입',()=>openAuth('register')),button('로그인',()=>openAuth('login'),'secondary'));
 }
 async function loadProfile(){
- profile=null;
- if(user)profile=check(await client.from('vf_profiles').select('user_id,nickname,role').eq('user_id',user.id).maybeSingle());
+ profile=null;staffAllowed=false;needsPassword=false;
+ if(user){
+  profile=check(await client.from('vf_profiles').select('user_id,nickname,role').eq('user_id',user.id).maybeSingle());
+  needsPassword=!!(profile&&user.is_anonymous);
+  if(profile?.role==='staff'){const r=await client.rpc('vf_is_staff');staffAllowed=!r.error&&r.data===true}
+ }
  renderMember();
 }
 async function loadCommunity(){
  if(!client)return;
  const [p,n,a]=await Promise.all([client.from('vf_programs').select('*').eq('is_visible',true).gte('ends_at',new Date().toISOString()).order('starts_at').limit(60),client.from('vf_notices').select('*').order('created_at',{ascending:false}).limit(10),user?client.from('vf_applications').select('program_id,status').eq('user_id',user.id):Promise.resolve({data:[]})]);
- programs=(check(p)||[]).filter(x=>x.is_visible!==false&&['mon','wed','fri'].includes(getDay(x)));notices=check(n)||[];applications=check(a)||[];
+ loadingPrograms=false;programs=(check(p)||[]).filter(x=>x.is_visible!==false&&['mon','wed','fri'].includes(getDay(x)));notices=check(n)||[];applications=check(a)||[];
  if(profile){try{comments=check(await client.from('vf_comments').select('id,author_id,author_nickname,body,created_at').order('created_at',{ascending:false}).limit(50))||[]}catch(e){comments=[];console.warn(e.message)}}else comments=[];
- renderCommunity();
+ if(landing&&mode==='home')renderCards();else if(mode==='home')renderDetail();renderCommunity();
 }
 function registered(id){return applications.some(a=>a.program_id===id&&a.status==='registered')}
 function renderCommunity(){
@@ -51,7 +125,7 @@ function renderCommunity(){
  const item=node('div',undefined,'item'); item.append(node('h3',p.title),node('p',fmt(p.starts_at)+' · 한국 시간'),node('p',p.description));
  const applied=registered(p.id);
  item.append(button(applied?'신청 취소':'참석 신청',async()=>{
-  if(!profile){msg('상단에서 닉네임으로 간편 가입을 먼저 해주세요.');window.scrollTo({top:0,behavior:'smooth'});return}
+  if(!profile){openAuth('login');return}
   try{check(await client.rpc('vf_apply',{p_program:p.id,p_register:!applied}));await loadCommunity();msg(applied?'신청을 취소했습니다.':'참석 신청이 완료되었습니다.')}catch(e){msg(e.message)}
  },applied?'secondary':''));
  if(applied)item.append(button('정식 입장',()=>admit(p),'secondary'));
@@ -59,7 +133,7 @@ function renderCommunity(){
  }
  if(!notices.length)notice.append(node('p','등록된 공지사항이 없습니다.'));
  for(const n of notices){const item=node('div',undefined,'item');item.append(node('h3',n.title),node('p',n.body),node('small',fmt(n.created_at)));notice.append(item)}
- root.append(prog,notice);renderComments(root);
+ if(!landing)root.append(prog);root.append(notice);renderComments(root);
 }
 function renderComments(root){
  const card=node('div',undefined,'box comments-box');card.append(node('h2','명상 나눔 댓글'));
@@ -78,19 +152,16 @@ function cleanHall(){
  currentProgram=null;
 }
 function home(){
- clearTimeout(transition);if(mode==='hall'||mode==='lobby'||mode==='journey')cleanHall();mode='home';preview=true;stage.classList.remove('enter','travel');photo.src=images[0];$('tag').textContent='바이올렛 불꽃';$('people').hidden=true;renderTabs();
- panel.replaceChildren(node('h1',labels[selectedDay]),node('p',(selectedDay==='mon'?'매주 월요일':selectedDay==='wed'?'매주 수요일':'매주 금요일')+' 21:00–21:30 (한국 시간) · 정식 입장 20:40부터'),node('p',filteredPrograms()[0]?.title||detailTitles[selectedDay]),button('미리 둘러보기',()=>{previewDay=selectedDay;lobby(true)}),button('정식 입장',()=>{
- const p=filteredPrograms().find(x=>Date.now()>=new Date(x.doors_at).getTime()&&Date.now()<new Date(x.ends_at).getTime())||filteredPrograms()[0];if(!p)return msg('예정된 프로그램이 없습니다.');admit(p)
- }));renderCommunity();
+ clearTimeout(transition);if(mode==='hall'||mode==='lobby'||mode==='journey')cleanHall();mode='home';landing=true;preview=true;stage.classList.remove('enter','travel');photo.src=images[0];$('tag').textContent='바이올렛 불꽃';$('people').hidden=true;$('landing').hidden=false;stage.hidden=true;panel.hidden=true;renderCards();renderCommunity();
 }
 function admit(p){
- if(!profile){msg('먼저 상단에서 닉네임으로 간편 가입을 해주세요.');return}
+ if(!profile){openAuth('login');return}
  if(!registered(p.id)){msg('먼저 해당 명상에 참석 신청을 해주세요.');return}
  if(Date.now()<new Date(p.doors_at).getTime()||Date.now()>=new Date(p.ends_at).getTime())return msg('입장 시간: '+fmt(p.doors_at)+' ~ '+fmt(p.ends_at));
  selectedDay=getDay(p);currentProgram=p;msg();lobby(false);
 }
 function lobby(p){
- clearTimeout(transition);preview=p;mode='journey';$('community').hidden=true;photo.src=images[0];stage.classList.add('travel');$('tag').textContent='천사들의 환영';
+ clearTimeout(transition);preview=p;mode='journey';landing=false;$('landing').hidden=true;stage.hidden=false;panel.hidden=false;$('community').hidden=true;photo.src=images[0];stage.classList.add('travel');$('tag').textContent='천사들의 환영';
  panel.replaceChildren(node('h1','신성한 빛의 길'),node('p','수호천사들의 안내를 따라 이동합니다.'),button('건너뛰기',()=>waiting(p)),button('돌아가기',home,'secondary'));
  transition=setTimeout(()=>{stage.classList.remove('travel');photo.src=images[4];$('tag').textContent='빛의 복도';requestAnimationFrame(()=>requestAnimationFrame(()=>stage.classList.add('travel')));transition=setTimeout(()=>waiting(p),800)},700);
 }
@@ -127,4 +198,7 @@ function startLive(){
  liveRefresh=setInterval(showPeople,10000);
 }
 window.addEventListener('pagehide',()=>{if(currentProgram&&!preview&&client)client.rpc('vf_leave',{p_program:currentProgram.id})});
-(async()=>{home();try{if(!window.supabase)throw Error('연결 라이브러리를 불러올 수 없습니다.');client=window.supabase.createClient(VF_URL,VF_PUBLISHABLE_KEY,{auth:{storageKey:'vf-member-session'}});user=check(await client.auth.getSession()).session?.user||null;await loadProfile();await loadCommunity();if(mode==='home')home();}catch(e){msg('서버 설정을 확인해 주세요: '+e.message);renderMember()}})();
+(async()=>{home();renderMember();try{if(!window.supabase)throw Error('연결 라이브러리를 불러올 수 없습니다.');client=window.supabase.createClient(VF_URL,VF_PUBLISHABLE_KEY,{auth:{storageKey:'vf-member-session'}});user=check(await client.auth.getSession()).session?.user||null;await loadProfile();await loadCommunity();if(mode==='home'&&landing)home();}catch(e){loadingPrograms=false;renderCards();msg('서버 설정을 확인해 주세요: '+e.message);renderMember()}})();
+
+setInterval(updateCountdowns,1000);
+setInterval(()=>{if(client&&mode==='home'&&!$('auth-dialog').open&&!['TEXTAREA','INPUT'].includes(document.activeElement?.tagName))loadCommunity().catch(e=>console.warn(e.message))},90000);
