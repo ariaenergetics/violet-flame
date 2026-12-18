@@ -33,6 +33,8 @@ const HALL_ANCHORS={
 
 const VIEW_ORIGIN=[.5,.40];
 let hallViewKey='',hallZoom=1,rearAudience=null;
+const landscapeHall=window.matchMedia('(orientation:landscape)');
+function fillsHallScreen(){return landscapeHall.matches&&(document.fullscreenElement===hallView||hallView.classList.contains('expanded-hall'));}
 function syncHallView(day){
  const key=day?day+':'+seat:'';
  if(key===hallViewKey)return;
@@ -63,17 +65,22 @@ function syncHallView(day){
 function artworkBounds(){
  const width=stage.clientWidth||1400,height=stage.clientHeight||788;
  const ratio=(photo.naturalWidth&&photo.naturalHeight)?photo.naturalWidth/photo.naturalHeight:16/9;
- const artWidth=Math.min(width,height*ratio),artHeight=artWidth/ratio;
+ const artWidth=(fillsHallScreen()?Math.max:Math.min)(width,height*ratio),artHeight=artWidth/ratio;
  return {width,height,artWidth,artHeight,left:(width-artWidth)/2,top:(height-artHeight)/2};
+}
+function audienceBounds(){
+ const bounds=artworkBounds();
+ if(fillsHallScreen())bounds.top=bounds.height-bounds.artHeight;
+ return bounds;
 }
 function positionRearAudience(){
  if(!rearAudience||rearAudience.hidden)return;
- const {left,top,artWidth,artHeight}=artworkBounds();
+ const {left,top,artWidth,artHeight}=audienceBounds();
  Object.assign(rearAudience.style,{left:left+'px',top:top+'px',width:artWidth+'px',height:artHeight+'px'});
 }
 new ResizeObserver(positionRearAudience).observe(stage);
 photo.addEventListener('load',positionRearAudience);
-// Map image-normalized points through letterboxing and seat zoom into canvas coordinates.
+// Map image-normalized points through letterboxing or cropping and seat zoom into canvas coordinates.
 function artPoint(nx,ny){
  const {width,height,artWidth,artHeight,left,top}=artworkBounds();
  const x=(left+nx*artWidth)/width,y=(top+ny*artHeight)/height;
@@ -159,7 +166,10 @@ function drawSpecial(t,setting){
  if(setting.surround==='없음')return;
  const participants=seat===0?[[.12,.94],[.88,.94]]:seat===2?[[.12,.84],[.24,.89],[.37,.86],[.50,.89],[.63,.86],[.77,.89],[.88,.84]]:[[.257,.898],[.334,.930],[.417,.910],[.5,.930],[.583,.910],[.673,.930],[.743,.898]];
  participants.forEach(([nx,ny],j)=>{
-  const x=nx*1400,y=ny*788,c=colors[j%colors.length],r=70+10*Math.sin(t*1.5+j);
+  const bounds=audienceBounds();
+  const x=seat===0?nx*1400:(bounds.left+nx*bounds.artWidth)/bounds.width*1400;
+  const y=seat===0?ny*788:(bounds.top+ny*bounds.artHeight)/bounds.height*788;
+  const c=colors[j%colors.length],r=70+10*Math.sin(t*1.5+j);
   if(setting.surround==='빛의 구체'){glow(x,y-55,r,c,.35*intensity);ctx.beginPath();ctx.arc(x,y-55,r*.7,0,2*Math.PI);ctx.strokeStyle='rgba('+c+','+(.26*intensity)+')';ctx.lineWidth=2;ctx.stroke()}
   else if(setting.surround==='신성기하학'){
    ctx.save();ctx.translate(x,y-55);ctx.rotate(t*.15);ctx.beginPath();
