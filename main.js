@@ -18,7 +18,7 @@ function countdown(p){if(!p)return loadingPrograms?'일정을 확인하는 중�
 function updateCountdowns(){if(mode==='home'&&landing&&scheduleTabs.map(([day])=>nextForDay(day)?.id||'').join('|')!==cardScheduleKey)renderCards();for(const [day] of scheduleTabs){const e=$('count-'+day);if(e)e.textContent=countdown(nextForDay(day))}const d=$('detail-countdown');if(d)d.textContent=countdown(nextForDay(selectedDay))}
 function renderCards(){
  const root=$('day-cards');root.replaceChildren();cardScheduleKey=scheduleTabs.map(([day])=>nextForDay(day)?.id||'').join('|');
- for(const [day,label] of scheduleTabs){
+for(const [day,label] of [...scheduleTabs].sort(([a],[b])=>(Date.parse(nextForDay(a)?.starts_at)||Infinity)-(Date.parse(nextForDay(b)?.starts_at)||Infinity))){
   const c=cardInfo[day],p=nextForDay(day),card=button('',()=>showDay(day),'day-card card-'+day);
   const img=node('img');img.src=c.img;img.alt='';img.decoding='async';
   const body=node('div',undefined,'card-copy'),labelEl=node('span',c.day,'card-day'),title=node('h2',c.title);
