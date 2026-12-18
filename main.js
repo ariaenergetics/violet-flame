@@ -20,7 +20,7 @@ function msg(text=''){$('message').textContent=text}
 function check(result){if(result.error)throw Error(result.error.message);return result.data}
 function renderMember(){
  const root=$('member');root.replaceChildren();
- if(profile){root.append(node('span',profile.nickname+'님'),button('쪽지함',()=>location.href='mail.html','secondary'),button('회원 정보',()=>msg('이 브라우저에서 회원 정보가 유지됩니다. 브라우저 데이터를 지우거나 기기를 변경하면 닉네임 계정을 복구할 수 없습니다.'),'secondary'));return}
+ if(profile){root.append(node('span',profile.nickname+'님'),button('쪽지함',()=>location.href='mail.html','secondary'),button('회원 정보',()=>msg('이 브라우저에서 회원 정보가 유지됩니다. 브라우저 데이터를 지우거나 기기를 변경하면 닉네임 계정을 복구할 수 없습니다.'),'secondary'));if(profile.role==='staff')root.append(button('관리자',()=>location.href='admin.html?mode=staff'));return}
  const input=node('input');input.placeholder='닉네임 입력 (2~24자)';input.maxLength=24;input.setAttribute('aria-label','닉네임');
  const b=button('간편가입 / 로그인',async()=>{const n=input.value.trim();if(n.length<2||n.length>24)return msg('닉네임은 2~24자로 입력해 주세요.');b.disabled=true;try{
  if(!client)throw Error('서버 연결을 확인해 주세요.');
