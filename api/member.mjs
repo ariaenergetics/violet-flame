@@ -3,6 +3,7 @@ import { randomUUID, createHmac } from 'node:crypto';
 
 const URL='https://hnubasckvtsrrlfiwrca.supabase.co';
 const PUBLIC='sb_publishable_Ieq180ZYmmSRpqB83UbYrQ_L-NXbld2';
+const MAIN_SITE_ORIGIN='https://violetkorea.com';
 const INTERNAL_DOMAIN='violet-flame-rho.vercel.app';
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const reply=(status,data)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
@@ -23,10 +24,10 @@ async function signIn(email,password){
  if(error||!data?.user)return null;
  return {data,session:readSession(data)};
 }
-async function handler(request){
+async function handleMember(request, fromMainSite){
  if(request.method!=='POST')return fail(405,'지원하지 않는 요청입니다.');
  const origin=request.headers.get('origin');
- if(origin&&origin!==new globalThis.URL(request.url).origin)return fail(403,'잘못된 요청입니다.');
+ if(origin&&origin!==new globalThis.URL(request.url).origin&&!fromMainSite)return fail(403,'잘못된 요청입니다.');
  const key=process.env.SUPABASE_SECRET_KEY;
  if(!key||(!key.startsWith('sb_secret_')&&!key.startsWith('eyJ')))return fail(503,'서버 회원가입 설정 중입니다. 잠시 후 다시 이용해 주세요.');
  if(!(request.headers.get('content-type')||'').toLowerCase().includes('application/json'))return fail(400,'잘못된 요청입니다.');
@@ -34,6 +35,8 @@ async function handler(request){
  try{const raw=await request.text();if(Buffer.byteLength(raw,'utf8')>8192)return fail(413,'요청이 너무 큽니다.');body=JSON.parse(raw)}catch{return fail(400,'잘못된 요청입니다.')}
  if(!body||typeof body!=='object')return fail(400,'잘못된 요청입니다.');
  const action=body.action;
+ if(fromMainSite&&action==='upgrade')return fail(403,'명상 사이트에서 비밀번호를 설정해 주세요.');
+ const publicSession=session=>fromMainSite?{access_token:session.access_token}:session;
  if(!['available','register','login','upgrade'].includes(action))return fail(400,'잘못된 요청입니다.');
  const admin=createClient(URL,key,opts);
  const ip=(request.headers.get('x-vercel-forwarded-for')||request.headers.get('x-forwarded-for')||'unknown').split(',')[0].trim();
@@ -53,7 +56,7 @@ async function handler(request){
    if(!record)return fail(401,'닉네임 또는 비밀번호가 올바르지 않습니다.');
    const logged=await signIn(record.internal_email,body.password);
    if(!logged||logged.data.user.id!==record.user_id)return fail(401,'닉네임 또는 비밀번호가 올바르지 않습니다.');
-   return reply(200,{session:logged.session});
+   return reply(200,{session:publicSession(logged.session)});
   }
   if(!validatePassword(body.password))return fail(400,'비밀번호는 8자 이상, 최대 72바이트로 입력하세요.');
   if(action==='register'){
@@ -72,7 +75,7 @@ async function handler(request){
    }
    const logged=await signIn(email,body.password);
    if(!logged)return reply(201,{registered:true});
-   return reply(201,{registered:true,session:logged.session});
+   return reply(201,{registered:true,session:publicSession(logged.session)});
   }
   // 기존 익명 회원의 계정 보존: 검증된 현재 세션의 실제 UID만 사용할 수 있습니다.
   const token=(request.headers.get('authorization')||'').match(/^Bearer (.+)$/i)?.[1];
@@ -98,5 +101,20 @@ async function handler(request){
   // 비밀번호, 세션 토큰, API 키 등은 기록하거나 반환하지 않습니다.
   return fail(503,'회원 인증 서버 설정을 확인해 주세요. 잠시 후 다시 시도해 주세요.');
  }
+}
+async function handler(request){
+ const fromMainSite=request.headers.get('origin')===MAIN_SITE_ORIGIN;
+ if(!fromMainSite)return handleMember(request,false);
+ const headers=new Headers({
+  'Access-Control-Allow-Origin':MAIN_SITE_ORIGIN,
+  'Access-Control-Allow-Methods':'POST',
+  'Access-Control-Allow-Headers':'Content-Type',
+  'Vary':'Origin',
+  'Cache-Control':'no-store'
+ });
+ if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
+ const result=await handleMember(request,true);
+ for(const [name,value] of result.headers)headers.set(name,value);
+ return new Response(result.body,{status:result.status,headers});
 }
 export default {fetch:handler};
