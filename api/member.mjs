@@ -24,6 +24,20 @@ async function signIn(email,password){
  if(error||!data?.user)return null;
  return {data,session:readSession(data)};
 }
+async function sessionWithMemberNickname(admin,logged){
+ const user=logged.data.user;
+ const {data:profile,error}=await admin.from('vf_profiles').select('nickname').eq('user_id',user.id).maybeSingle();
+ if(error||!validateNickname(profile?.nickname))throw Error('member_profile_missing');
+ if(user.app_metadata?.vf_nickname===profile.nickname)return logged.session;
+ const updated=await admin.auth.admin.updateUserById(user.id,{
+  app_metadata:{...user.app_metadata,vf_nickname_member:true,vf_nickname:profile.nickname}
+ });
+ if(updated.error)throw Error('member_profile_claim');
+ const auth=createClient(URL,PUBLIC,opts);
+ const refreshed=await auth.auth.refreshSession({refresh_token:logged.session.refresh_token});
+ if(refreshed.error||refreshed.data?.user?.id!==user.id||refreshed.data.user.app_metadata?.vf_nickname!==profile.nickname)throw Error('member_profile_session');
+ return readSession(refreshed.data);
+}
 async function verifyMember(request){
  const token=(request.headers.get('authorization')||'').match(/^Bearer ([-\w]+\.[-\w]+\.[-\w]+)$/i)?.[1];
  if(!token||token.length>4096)return reply(401,{reason:'invalid-member'});
@@ -72,14 +86,15 @@ async function handleMember(request, fromMainSite){
    if(!record)return fail(401,'닉네임 또는 비밀번호가 올바르지 않습니다.');
    const logged=await signIn(record.internal_email,body.password);
    if(!logged||logged.data.user.id!==record.user_id)return fail(401,'닉네임 또는 비밀번호가 올바르지 않습니다.');
-   return reply(200,{session:publicSession(logged.session)});
+   const session=fromMainSite?await sessionWithMemberNickname(admin,logged):logged.session;
+   return reply(200,{session:publicSession(session)});
   }
   if(!validatePassword(body.password))return fail(400,'비밀번호는 8자 이상, 최대 72바이트로 입력하세요.');
   if(action==='register'){
    if(!await limit(admin,'global','register-global'))return fail(429,'현재 가입 요청이 많습니다. 잠시 후 시도해 주세요.');
    if(!await available(admin,nick))return fail(409,'이미 사용 중인 닉네임입니다.');
    const email=aliasFor(randomUUID());
-   const {data:created,error:createError}=await admin.auth.admin.createUser({email,password:body.password,email_confirm:true,app_metadata:{vf_nickname_member:true}});
+   const {data:created,error:createError}=await admin.auth.admin.createUser({email,password:body.password,email_confirm:true,app_metadata:{vf_nickname_member:true,vf_nickname:nick}});
    if(createError||!created?.user?.id)throw Error('auth_create');
    const uid=created.user.id;
    const {error}=await admin.rpc('vf_register_password_member',{p_uid:uid,p_nickname:nick,p_email:email});
@@ -106,7 +121,7 @@ async function handleMember(request, fromMainSite){
   if(rError)throw Error('login_setup');
   if(records?.length)return fail(409,'이미 비밀번호가 설정된 계정입니다.');
   if(!old.is_anonymous&&old.email!==email)return fail(403,'이 계정은 비밀번호 전환 대상이 아닙니다.');
-  const {error:updateError}=await admin.auth.admin.updateUserById(old.id,{email,password:body.password,email_confirm:true,app_metadata:{vf_nickname_member:true}});
+  const {error:updateError}=await admin.auth.admin.updateUserById(old.id,{email,password:body.password,email_confirm:true,app_metadata:{vf_nickname_member:true,vf_nickname:p.nickname}});
   if(updateError)throw Error('auth_upgrade');
   const {error:linkError}=await admin.rpc('vf_link_password_member',{p_uid:old.id,p_email:email});
   if(linkError)throw Error('link_upgrade');
