@@ -26,7 +26,7 @@ const HALL_CATALOG=[
  ['플레이아디안','pleiadian-team','플레이아디안 치유팀','#69e1d7'],
  ['시리안','sirian-team','시리안 치유팀','#55b9f8'],
  ['통합 에너지','central-crystal','중앙 수정체','#d7bcff']
-].map(([group,id,name,color])=>({group,id,name,color,image:'images/halls/'+id+'.jpg'}));
+].map(([group,id,name,color])=>({group,id,name,color,image:'/images/halls/'+id+'.jpg'}));
 const HALL_GROUPS=[...new Set(HALL_CATALOG.map(x=>x.group))];
 const HALL_VISIBILITY={all:'닉네임과 참석 인원 모두 표시',count:'참석 인원만 표시',none:'모두 숨기기'};
 const HALL_EFFECTS=['가슴','양손','전신','상공','중앙 수정체'];
