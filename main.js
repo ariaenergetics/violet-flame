@@ -212,23 +212,22 @@ function setSeatControlsVisible(visible){
  if(!visible&&seatControls.contains(document.activeElement))seatToggle.focus({preventScroll:true});
  seatControls.dataset.visible=String(visible);
  seatToggle.setAttribute('aria-expanded',String(visible));
- seatToggle.setAttribute('aria-label',visible?'좌석 선택 숨기기':'좌석 선택 표시');
  clearTimeout(seatHideTimer);
  if(visible)seatHideTimer=setTimeout(()=>{
   if(!seatControls.querySelector(':focus-visible'))setSeatControlsVisible(false);
  },1800);
 }
-seatToggle.addEventListener('click',()=>setSeatControlsVisible(seatControls.dataset.visible!=='true'));
-hallView.addEventListener('pointermove',()=>{
- if(seatControls.dataset.visible==='true')setSeatControlsVisible(true);
+seatToggle.addEventListener('click',()=>setSeatControlsVisible(true));
+hallView.addEventListener('pointermove',event=>{
+ if(mode==='hall'&&(event.pointerType==='mouse'||seatControls.dataset.visible==='true'))setSeatControlsVisible(true);
 });
 seatControls.addEventListener('focusout',()=>{
  if(seatControls.dataset.visible==='true')setSeatControlsVisible(true);
 });
 async function openHallFullscreen(){
- setSeatControlsVisible(false);
+ setSeatControlsVisible(true);
  if(hallView.requestFullscreen&&document.fullscreenEnabled){
-  try{await hallView.requestFullscreen();return}catch{}
+  try{await hallView.requestFullscreen();setSeatControlsVisible(true);return}catch{}
  }
  hallView.classList.add('expanded-hall');
  document.body.classList.add('hall-expanded');
@@ -239,8 +238,11 @@ async function closeHallFullscreen(){
  }
  hallView.classList.remove('expanded-hall');
  document.body.classList.remove('hall-expanded');
- setSeatControlsVisible(false);
+ if(mode==='hall'&&!seatControls.hidden)setSeatControlsVisible(true);
 }
+document.addEventListener('fullscreenchange',()=>{
+ if(mode==='hall'&&!seatControls.hidden)setSeatControlsVisible(true);
+});
 document.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&hallView.classList.contains('expanded-hall'))closeHallFullscreen();
 });
@@ -284,6 +286,7 @@ function hall(){
  const day=preview?previewDay:getDay(currentProgram),program=preview?previewProgram:currentProgram;
  displayedHallSettings=day==='mon'?hallSettings(program):null;
  updateHallSeatView();
+ setSeatControlsVisible(true);
  const people=$('people');people.replaceChildren();people.hidden=preview||program?.attendance_visibility==='none';start=Date.now();effects=true;
  const desc=day==='wed'?'세인트 저메인 · 자드키엘 대천사':day==='fri'?'지구의 평화를 위한 명상':displayedHallSettings?.hall.name||'특별명상홀 준비 중';
  const line=node('p',desc+' '),clock=node('span');clock.id='clock';line.append(clock);
