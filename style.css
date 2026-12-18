@@ -6,10 +6,6 @@ body{margin:0;background:var(--background);color:var(--pale);font-family:system-
 /* 새 첫 화면: 금요일 → 월요일 → 수요일 */
 body{background:radial-gradient(ellipse at 50% 0,#2c1845 0,#130b24 38%,#10091d 80%)}
 #landing{max-width:1140px;margin:0 auto;padding:0 28px 24px}
-.hero{text-align:center;padding:48px 0 34px}
-.hero h1{font-family:Georgia,"Times New Roman",serif;color:#f4ddb2;font-weight:400;font-size:clamp(25px,5vw,50px);letter-spacing:.12em;margin:0 0 14px;text-shadow:0 0 30px #c8975555}
-.hero p{font-size:clamp(14px,2vw,19px);letter-spacing:.13em;color:#e0cbed;margin:0}
-#landing>.weekly-title{text-align:center;font-size:21px;font-weight:500;letter-spacing:.14em;margin:0 0 24px}
 #day-cards{display:flex;flex-direction:column;gap:22px}
 button.day-card{display:grid;grid-template-columns:54% 46%;width:100%;margin:0;padding:0;overflow:hidden;text-align:left;border:1px solid #bb975a99;background:#211832;border-radius:15px;box-shadow:0 12px 35px #0005;transition:box-shadow .25s,transform .25s,border .25s;cursor:pointer}
 button.day-card:hover{border-color:#f1d399;box-shadow:0 10px 40px #bb8d5630;transform:translateY(-2px)}
@@ -32,7 +28,7 @@ button.day-card:hover{border-color:#f1d399;box-shadow:0 10px 40px #bb8d5630;tran
 #auth-form{display:grid;gap:8px}#auth-form input{width:100%}#auth-form label{margin-top:7px}#auth-form button{width:100%;margin:5px 0 0}
 #auth-status{min-height:22px;color:#f9d9a1;overflow-wrap:anywhere}
 .auth-switch{display:flex;justify-content:center;gap:8px;border-top:1px solid #5e416f;padding-top:10px}
-@media(max-width:700px){#landing{padding:0 14px 16px}.hero{padding:32px 0 26px}.hero h1{letter-spacing:.07em}.hero p{letter-spacing:.04em}#day-cards{gap:18px}button.day-card{grid-template-columns:1fr}.day-card img{height:auto;min-height:0;aspect-ratio:16/9}.card-copy{padding:20px}.card-copy h2{font-size:24px}.card-copy .countdown{margin:12px 0}.member{width:auto;gap:3px}.member button{margin:2px;padding:8px 10px}.brand{font-size:16px}}
+@media(max-width:700px){#landing{padding:0 14px 16px}#day-cards{gap:18px}button.day-card{grid-template-columns:1fr}.day-card img{height:auto;min-height:0;aspect-ratio:16/9}.card-copy{padding:20px}.card-copy h2{font-size:24px}.card-copy .countdown{margin:12px 0}.member{width:auto;gap:3px}.member button{margin:2px;padding:8px 10px}.brand{font-size:16px}}
 @media(prefers-reduced-motion:reduce){button.day-card{transition:none}.day-card:hover{transform:none}}
 
 /* 스태프 운영 대시보드 */
@@ -82,12 +78,55 @@ button.danger{color:#ffd6dc;background:#582733;border-color:#a8606e}button.dange
  border-color:var(--violet-border);
 }
 .meditation-site .hero{
+ position:relative;
+ isolation:isolate;
+ display:grid;
+ place-items:center;
+ block-size:clamp(165px,17vw,184px);
+ overflow:hidden;
+ text-align:center;
  background:var(--violet-deep);
  border-radius:0 0 18px 18px;
  padding-inline:12px;
  margin-bottom:24px;
 }
-.meditation-site #landing>.weekly-title{color:var(--violet-text)}
+.meditation-site .hero-art{
+ position:absolute;
+ inset:0;
+ z-index:-2;
+ width:100%;
+ height:100%;
+ object-fit:cover;
+ object-position:center 96%;
+}
+.meditation-site .hero::before{
+ content:"";
+ position:absolute;
+ inset:0;
+ z-index:-1;
+ background:linear-gradient(90deg,#160c26a0,transparent 28%,transparent 72%,#160c26a0),
+  radial-gradient(ellipse at center,#160c2690,transparent 72%);
+}
+.meditation-site .hero h1{
+ margin:0;
+ color:#fff9ff;
+ font-size:clamp(25px,4.6vw,52px);
+ line-height:1.25;
+ font-weight:800;
+ letter-spacing:-.035em;
+ word-break:keep-all;
+ text-shadow:0 2px 18px #170323;
+ transform:translateY(-9px);
+}
+.meditation-site .hero-days{
+ display:inline-block;
+ color:#edddff;
+ font-size:.67em;
+ font-weight:700;
+}
+@media(max-width:700px){
+ .meditation-site .hero{block-size:clamp(132px,24vw,158px);margin-bottom:18px}
+}
 .meditation-site button.day-card{
  background:var(--violet-surface);
  border-color:var(--violet-border);
