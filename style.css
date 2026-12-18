@@ -34,3 +34,27 @@ button.day-card:hover{border-color:#f1d399;box-shadow:0 10px 40px #bb8d5630;tran
 .auth-switch{display:flex;justify-content:center;gap:8px;border-top:1px solid #5e416f;padding-top:10px}
 @media(max-width:700px){#landing{padding:0 14px 16px}.hero{padding:32px 0 26px}.hero h1{letter-spacing:.07em}.hero p{letter-spacing:.04em}#day-cards{gap:18px}button.day-card{grid-template-columns:1fr}.day-card img{height:auto;min-height:0;aspect-ratio:16/9}.card-copy{padding:20px}.card-copy h2{font-size:24px}.card-copy .countdown{margin:12px 0}.member{width:auto;gap:3px}.member button{margin:2px;padding:8px 10px}.brand{font-size:16px}}
 @media(prefers-reduced-motion:reduce){button.day-card{transition:none}.day-card:hover{transform:none}}
+.staff-tabs{display:flex;gap:7px;flex-wrap:wrap;border-bottom:1px solid #5e416f;margin-bottom:10px}
+.staff-tabs .staff-tab{margin:0 0 8px;border:1px solid #614972;background:#21152f;color:#d7c5e5;padding:10px 15px;border-radius:8px}
+.staff-tabs .staff-tab.active{color:#1f142c;background:#e6c994;border-color:#f6e0b8;font-weight:650}
+.staff-section{display:grid;gap:16px}
+.staff-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:12px;margin:14px 0}
+.staff-metric{background:linear-gradient(150deg,#302042,#1b122a);border:1px solid #694e79;padding:17px 14px;border-radius:10px;display:flex;flex-direction:column;gap:9px}
+.staff-metric span{font-size:13px;color:#cab7d8}
+.staff-metric strong{font-size:30px;color:#f1d7ac}
+.staff-filter{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.member-actions{display:flex;gap:5px;align-items:center}
+button.danger{color:#ffd6dc;background:#582733;border-color:#a8606e}
+button.danger:hover{background:#773344}
+.visit-chart{display:flex;height:130px;align-items:end;gap:3px;border-bottom:1px solid #634c73;margin-bottom:25px}
+.visit-bar{flex:1;max-width:45px;height:100%;display:flex;align-items:end}
+.visit-bar-fill{width:100%;border-radius:4px 4px 0 0;background:linear-gradient(#f3d6a2,#8d60b6)}
+.staff-section details summary{cursor:pointer;color:#ead3a8;padding:6px 0}
+.mail-body{white-space:pre-wrap;overflow-wrap:anywhere}
+.local-status,#admin-message{color:#ead3a8;min-height:24px}
+.staff-section form input,.staff-section form textarea,.staff-section form select{width:100%;margin-top:6px}
+.staff-section .data{max-height:460px}
+@media(max-width:600px){
+.staff-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.staff-tabs .staff-tab{padding:8px 11px;font-size:12px}
+}
