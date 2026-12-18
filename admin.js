@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id),content=$('admin-content'),member=$('admin-member');
 const mondayOnly=document.body.classList.contains('monday-settings');
+const embeddedMonday=mondayOnly&&window.parent!==window&&new URLSearchParams(location.search).get('embedded')==='1';
 const staffMode=mondayOnly||new URLSearchParams(location.search).get('mode')==='staff';
 let client=null,user=null,profile=null,liveTimer=0;
 function node(type,text,cls){const e=document.createElement(type);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
@@ -154,6 +155,28 @@ async function staffMail(root){
  await refresh();return prefill;
 }
 function options(el,items){el.replaceChildren(...items.map(([value,text])=>{const o=node('option',text);o.value=value;return o}))}
+function mondayRequest(action,settings){
+ return new Promise((resolve,reject)=>{
+  const id=crypto.randomUUID(),origin='https://violetkorea.com';
+  const stop=()=>{clearTimeout(timeout);window.removeEventListener('message',receive)};
+  const receive=event=>{
+   if(event.origin!==origin||event.source!==window.parent||event.data?.type!=='violet-monday-response'||event.data.id!==id)return;
+   stop();if(event.data.error)reject(Error(event.data.error));else resolve(event.data.result);
+  };
+  const timeout=setTimeout(()=>{stop();reject(Error('홈페이지 관리자에서 설정을 다시 열어 주세요.'))},31000);
+  window.addEventListener('message',receive);
+  window.parent.postMessage({type:'violet-monday-request',id,action,settings},origin);
+ });
+}
+async function embeddedMondayPage(){
+ content.append(node('p','월요일 명상 설정을 불러오는 중입니다.'));
+ try{
+  const result=await mondayRequest('list');
+  content.replaceChildren(mondaySettings(result.programs));
+ }catch(error){
+  content.replaceChildren(node('p',error.message),button('다시 불러오기',()=>{content.replaceChildren();embeddedMondayPage()},'secondary'));
+ }
+}
 function mondaySettings(programs){
  const monday=box('월요일 특별명상 지정'),mf=node('form'),ml=node('label','진행할 월요일 선택'),ms=node('select');ms.required=true;
  const mondays=programs.filter(x=>x.weekly_slot==='mon'&&new Date(x.starts_at)>new Date());
@@ -192,8 +215,11 @@ function mondaySettings(programs){
  }
  ms.addEventListener('change',chooseMonday);chooseMonday();
  if(mondays.length){submit(mf,'전용 명상홀 지정 저장',async()=>{
-  check(await client.rpc('vf_set_monday_hall',{p_program:Number(ms.value),p_title:mt.value,p_description:md.value,p_config:{hall_id:being.value,color:color.value,effect:effect.value,strength:Number(strength.value),surround:surround.value},p_visibility:visibility.value}));
-  msg('월요일 전용 명상홀과 빛 효과 설정을 저장했습니다.');await init()
+  const settings={p_program:Number(ms.value),p_title:mt.value,p_description:md.value,p_config:{hall_id:being.value,color:color.value,effect:effect.value,strength:Number(strength.value),surround:surround.value},p_visibility:visibility.value};
+  if(embeddedMonday)await mondayRequest('save',settings);
+  else check(await client.rpc('vf_set_monday_hall',settings));
+  msg('월요일 전용 명상홀과 빛 효과 설정을 저장했습니다.');
+  if(!embeddedMonday)await init()
  });monday.append(mf)}else monday.append(node('p','예정된 월요일 명상 일정이 없습니다.'));
  monday.append(node('small','입장 20:40 · 진행 21:00–21:30. 총 '+HALL_CATALOG.length+'개 전용 명상홀. 설정은 모든 참가자에게 적용됩니다.'));
  return monday;
@@ -263,4 +289,5 @@ async function staffDashboard(){
 
  const cb=box('명상 나눔 댓글 관리');try{const cs=check(await client.from('vf_comments').select('*').order('created_at',{ascending:false}).limit(100))||[];cb.append(table(['닉네임','댓글','작성일','관리'],cs.map(c=>[c.author_nickname,c.body,fmt(c.created_at),button('삭제',async()=>{if(!confirm('이 댓글을 삭제하시겠습니까?'))return;try{check(await client.rpc('vf_delete_comment',{p_id:c.id}));msg('댓글을 삭제했습니다.');await init()}catch(e){msg(e.message)}},'secondary')])))}catch(e){cb.append(node('p','댓글 서버 연결을 확인해 주세요.'))}board.append(cb);
 }
-init().catch(e=>msg('연결 또는 권한 설정 확인: '+e.message));
+if(embeddedMonday)embeddedMondayPage();
+else init().catch(e=>msg('연결 또는 권한 설정 확인: '+e.message));
