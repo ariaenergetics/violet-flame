@@ -25,6 +25,12 @@ function countdown(p){if(!p)return loadingPrograms?'일정을 확인하는 중�
 function updateCountdowns(){if(mode==='home'&&landing&&scheduleTabs.map(([day])=>nextForDay(day)?.id||'').join('|')!==cardScheduleKey)renderCards();for(const [day] of scheduleTabs){const e=$('count-'+day);if(e)e.textContent=countdown(nextForDay(day))}const d=$('detail-countdown');if(d)d.textContent=countdown(nextForDay(selectedDay))}
 function renderCards(){
  const root=$('day-cards');root.replaceChildren();cardScheduleKey=scheduleTabs.map(([day])=>nextForDay(day)?.id||'').join('|');
+ if(!profile){
+  const gate=node('div',undefined,'box');gate.style.gridColumn='1 / -1';gate.style.textAlign='center';
+  gate.append(node('h2',memberChecking?'회원 정보를 확인 중입니다.':'회원 전용 명상 공간'));
+  if(!memberChecking){gate.append(node('p','로그인하셔야 이용하실 수 있습니다.'),button('로그인',()=>openAuth('login')),button('간편가입',()=>openAuth('register'),'secondary'));}
+  root.append(gate);return;
+ }
  for(const [day,label] of upcomingTabs()){
   const c=cardInfo[day],p=nextForDay(day),card=button('',()=>showDay(day),'day-card card-'+day);
   const img=node('img');img.src=day==='mon'?(hallSettings(p)?.hall.image||c.img):c.img;img.alt='';img.decoding='async';
@@ -38,6 +44,7 @@ function renderCards(){
 }
 function setStageCompact(compact){stage.style.maxHeight=compact?'min(43vh, 420px)':'';stage.style.maxWidth=compact?'900px':'';stage.style.marginInline=compact?'auto':'';}
 function showDay(day){
+ if(!profile){msg('로그인하셔야 이용하실 수 있습니다.');openAuth('login');return}
  if(day==='fri'){location.href=peaceMeditationUrl;return}
  setStageCompact(true);
  selectedDay=day;landing=false;mode='home';preview=true;msg();$('landing').hidden=true;stage.hidden=true;panel.hidden=false;$('tag').textContent=labels[day];$('people').hidden=true;renderDetail();renderCommunity();
@@ -158,6 +165,7 @@ async function loadProfile(){
 }
 async function loadCommunity(){
  if(!client)return;
+ if(!profile){programs=[];comments=[];loadingPrograms=false;renderCards();renderCommunity();return}
  const p=await client.from('vf_programs').select('*').eq('is_visible',true).gte('ends_at',new Date().toISOString()).order('starts_at').limit(60);
  loadingPrograms=false;programs=(check(p)||[]).filter(x=>x.is_visible!==false&&['mon','wed','fri'].includes(getDay(x)));
  if(profile){try{comments=check(await client.from('vf_comments').select('id,author_id,author_nickname,body,created_at').order('created_at',{ascending:false}).limit(50))||[]}catch(e){comments=[];console.warn(e.message)}}else comments=[];
@@ -167,7 +175,7 @@ function renderCommunity(){
  const root=$('community');root.replaceChildren();
  // Home only shows meditation choices. Each detail page is a single visual
  // followed by the session information, entry controls and existing comments.
- if(mode!=='home'||landing){root.hidden=true;return}root.hidden=false;
+ if(!profile||mode!=='home'||landing){root.hidden=true;return}root.hidden=false;
  root.style.gridTemplateColumns='minmax(0,1fr)';root.style.maxWidth='960px';root.style.marginInline='auto';
  const prog=node('div',undefined,'box session-details');prog.style.textAlign='center';
  const p=nextForDay(selectedDay),day=p?getDay(p):selectedDay;
@@ -215,6 +223,7 @@ function home(){
  clearTimeout(transition);if(mode==='hall'||mode==='lobby'||mode==='journey')cleanHall();mode='home';landing=true;preview=true;stage.classList.remove('enter','travel');photo.src=images[4];$('tag').textContent='바이올렛 불꽃';$('people').hidden=true;$('landing').hidden=false;stage.hidden=true;panel.hidden=true;renderCards();renderCommunity();
 }
 function startPreview(day){
+ if(!profile){msg('로그인하셔야 이용하실 수 있습니다.');openAuth('login');return}
  const program=nextForDay(day);
  if(day==='mon'&&!hallSettings(program))return msg(loadingPrograms?'명상홀 설정을 불러오는 중입니다. 잠시 기다려 주세요.':'월요일 특별명상홀 설정 후 입장할 수 있습니다.');
  previewDay=day;previewProgram=program||null;msg();lobby(true);
@@ -227,6 +236,7 @@ function admit(p){
  selectedDay=getDay(p);currentProgram=p;msg();lobby(false);
 }
 function lobby(p){
+ if(!profile){home();msg('로그인하셔야 이용하실 수 있습니다.');return}
  // Skip the old entrance building artwork; go directly to the guardian
  // angels' waiting corridor, then choose the seat.
  clearTimeout(transition);setStageCompact(true);preview=p;landing=false;
